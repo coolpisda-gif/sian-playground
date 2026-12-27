@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>시안이의 꼬마 놀이터</title>
+  <meta name="description" content="시안이를 위한 안전한 오프라인 유아 놀이터 — 공룡 색칠나라">
+  <meta name="theme-color" content="#ffcf7a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="꼬마 놀이터">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/icons/icon-180.png">
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="screen" style="align-items:center;justify-content:center;">
+      <div style="text-align:center;font-weight:800;color:#8a6a3a;font-size:20px;">🦕 놀이터를 여는 중…</div>
+    </div>
+  </div>
+  <div id="overlay-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript>
+    <div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#fff6e4;font-weight:800;color:#5a3a1e;font-size:20px;text-align:center;padding:20px;">
+      이 놀이터를 열려면 브라우저에서 JavaScript를 켜 주세요.
+    </div>
+  </noscript>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

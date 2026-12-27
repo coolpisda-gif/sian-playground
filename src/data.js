@@ -1,0 +1,100 @@
+// 시안이의 꼬마 놀이터 — 공통 데이터 (공룡 · 팔레트 · 붓 크기)
+
+export const PALETTE = [
+  { id: 'red', name: '빨강', hex: '#FF3B30' },
+  { id: 'orange', name: '주황', hex: '#FF9500' },
+  { id: 'yellow', name: '노랑', hex: '#FFD60A' },
+  { id: 'green', name: '초록', hex: '#34C759' },
+  { id: 'lime', name: '연두', hex: '#A3E635' },
+  { id: 'blue', name: '파랑', hex: '#0A7CFF' },
+  { id: 'sky', name: '하늘색', hex: '#38C6FF' },
+  { id: 'purple', name: '보라', hex: '#AF52DE' },
+  { id: 'pink', name: '분홍', hex: '#FF6BC1' },
+  { id: 'brown', name: '갈색', hex: '#A05A2C' },
+  { id: 'black', name: '검정', hex: '#2B2B2E' },
+  { id: 'gray', name: '회색', hex: '#9AA0A6' },
+];
+
+export const BRUSH_SIZES = [
+  { id: 'thin', name: '아주 가늘게', width: 10, dot: 10 },
+  { id: 'normal', name: '보통', width: 22, dot: 20 },
+  { id: 'thick', name: '굵게', width: 40, dot: 32 },
+  { id: 'xl', name: '아주 굵게', width: 64, dot: 46 },
+];
+
+export const DINOS = [
+  {
+    id: 'brachio',
+    ko: '브라키오사우루스',
+    en: 'Brachiosaurus',
+    badge: { type: 'herb', label: '초식', emoji: '🌿' },
+    colorName: '민트초록',
+    colorHex: '#7FD1B5',
+    line: '브라키오사우루스는 목이 아주 길어서 높은 나무의 잎을 냠냠 먹어요!',
+    voiceName: 'name_brachio',
+    voiceTrait: 'trait_brachio',
+    colorImg: './assets/dinosaurs/brachio_color.webp',
+    lineart: './assets/dinosaurs/brachio_lineart.png',
+    mask: './assets/dinosaurs/brachio_mask.png',
+  },
+  {
+    id: 'trex',
+    ko: '티라노사우루스 렉스',
+    en: 'Tyrannosaurus Rex',
+    badge: { type: 'carn', label: '육식', emoji: '🍖' },
+    colorName: '주황',
+    colorHex: '#F28C4B',
+    line: '티라노사우루스 렉스는 이가 아주 튼튼해서 고기를 냠냠 잘 먹어요!',
+    voiceName: 'name_trex',
+    voiceTrait: 'trait_trex',
+    colorImg: './assets/dinosaurs/trex_color.webp',
+    lineart: './assets/dinosaurs/trex_lineart.png',
+    mask: './assets/dinosaurs/trex_mask.png',
+  },
+  {
+    id: 'trike',
+    ko: '트리케라톱스',
+    en: 'Triceratops',
+    badge: { type: 'herb', label: '초식', emoji: '🌿' },
+    colorName: '하늘색+분홍',
+    colorHex: '#7CB6DD',
+    line: '트리케라톱스는 머리에 멋진 뿔이 세 개 있어서 튼튼한 방패처럼 써요!',
+    voiceName: 'name_trike',
+    voiceTrait: 'trait_trike',
+    colorImg: './assets/dinosaurs/trike_color.webp',
+    lineart: './assets/dinosaurs/trike_lineart.png',
+    mask: './assets/dinosaurs/trike_mask.png',
+  },
+  {
+    id: 'stego',
+    ko: '스테고사우루스',
+    en: 'Stegosaurus',
+    badge: { type: 'herb', label: '초식', emoji: '🌿' },
+    colorName: '연두+분홍',
+    colorHex: '#C9CE5C',
+    line: '스테고사우루스는 등에 커다란 판이 줄지어 있어서 아주 멋져요!',
+    voiceName: 'name_stego',
+    voiceTrait: 'trait_stego',
+    colorImg: './assets/dinosaurs/stego_color.webp',
+    lineart: './assets/dinosaurs/stego_lineart.png',
+    mask: './assets/dinosaurs/stego_mask.png',
+  },
+  {
+    id: 'ptero',
+    ko: '프테라노돈',
+    en: 'Pteranodon',
+    badge: { type: 'wing', label: '익룡', emoji: '🪶' },
+    colorName: '보라',
+    colorHex: '#B79BE0',
+    line: '프테라노돈은 하늘을 훨훨 날아다니는 멋진 익룡이에요!',
+    voiceName: 'name_ptero',
+    voiceTrait: 'trait_ptero',
+    colorImg: './assets/dinosaurs/ptero_color.webp',
+    lineart: './assets/dinosaurs/ptero_lineart.png',
+    mask: './assets/dinosaurs/ptero_mask.png',
+  },
+];
+
+export function getDino(id) {
+  return DINOS.find((d) => d.id === id) || null;
+}

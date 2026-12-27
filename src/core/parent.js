@@ -1,0 +1,212 @@
+// 숨겨진 부모님 메뉴: 상단 구석 '부모님' 버튼을 3초 길게 누르면 열림
+// - 전체 데이터 내보내기(.json) / 불러오기(.json)
+// - 취침 타이머 (끔 / 15분 / 20분 / 30분)
+import {
+  escapeHtml,
+  longPress,
+  toast,
+  downloadText,
+  confirmDialog,
+  formatDateTime,
+} from './ui.js';
+import { BedtimeController } from './bedtime.js';
+import { playTick } from './audio.js';
+
+export const PARENT_HOLD_MS = 3000;
+
+export function parentButtonHTML() {
+  return `
+    <button class="parent-btn" data-parent-btn type="button" aria-label="부모님 메뉴 (3초 길게 누르기)">
+      <span class="parent-ico" aria-hidden="true">👪</span>
+      <span class="parent-txt">부모님</span>
+      <span class="lp-ring" aria-hidden="true"></span>
+    </button>`;
+}
+
+// 화면마다 있는 부모님 버튼을 3초 길게 누르기로 연결
+export function bindParentButton(root, ctx) {
+  const btn = root.querySelector('[data-parent-btn]');
+  if (!btn) return;
+  const ring = btn.querySelector('.lp-ring');
+  longPress(
+    btn,
+    PARENT_HOLD_MS,
+    () => {
+      playTick();
+      openParentMenu(ctx);
+    },
+    (p) => {
+      if (ring) ring.style.setProperty('--p', Math.round(p * 100) + '%');
+      btn.classList.toggle('pressing', p > 0);
+    }
+  );
+}
+
+function backupFilename() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `sian-playground-backup-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+}
+
+export async function openParentMenu(ctx) {
+  const root = document.getElementById('overlay-root');
+  // 이미 열려 있으면 무시
+  if (root.querySelector('.parent-overlay')) return;
+
+  await ctx.storage.reloadMeta().catch(() => {});
+  const dinos = await ctx.storage.getAllDinos();
+  const meta = ctx.storage.getMeta();
+  const completed = Object.values(dinos).filter((d) => d && d.completed && d.completedPng).length;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'overlay parent-overlay';
+  wrap.innerHTML = `
+    <div class="modal parent-modal" role="dialog" aria-modal="true" aria-labelledby="pm-title">
+      <header class="pm-head">
+        <h2 id="pm-title">👪 부모님 메뉴</h2>
+        <button class="modal-close" id="pm-close" type="button" aria-label="부모님 메뉴 닫기">✕</button>
+      </header>
+      <section class="pm-stats">
+        <div class="pm-stat"><span class="pm-stat-ico">⭐</span><b id="pm-stars">${meta.stars}</b><span>모은 별</span></div>
+        <div class="pm-stat"><span class="pm-stat-ico">🎨</span><b id="pm-completed">${completed}</b><span>/ 5 완성한 공룡</span></div>
+        <div class="pm-stat pm-stat-wide"><span class="pm-stat-ico">💾</span><span>마지막 저장 ${formatDateTime(meta.updatedAt)}</span></div>
+      </section>
+      <section class="pm-section">
+        <h3>백업 · 복원</h3>
+        <div class="pm-row">
+          <button class="btn-primary" id="pm-export" type="button">⬇️ 전체 데이터 내보내기 (.json)</button>
+          <button class="btn-secondary" id="pm-import" type="button">⬆️ 데이터 불러오기 (.json)</button>
+          <input type="file" id="pm-file" accept=".json,application/json" hidden>
+        </div>
+        <p class="pm-hint">색칠한 그림, 완성한 도감, 별, 설정이 파일 하나에 모두 담겨요.</p>
+      </section>
+      <section class="pm-section">
+        <h3>취침 타이머</h3>
+        <div class="seg" id="pm-bedtime" role="group" aria-label="취침 타이머 시간">
+          <button class="seg-btn" type="button" data-min="0">끔</button>
+          <button class="seg-btn" type="button" data-min="15">15분</button>
+          <button class="seg-btn" type="button" data-min="20">20분</button>
+          <button class="seg-btn" type="button" data-min="30">30분</button>
+        </div>
+        <p class="pm-hint" id="pm-bedtime-status">꺼져 있어요.</p>
+      </section>
+      <div class="pm-msg" id="pm-msg" role="status"></div>
+    </div>`;
+  root.appendChild(wrap);
+
+  const $ = (sel) => wrap.querySelector(sel);
+  const msgEl = $('#pm-msg');
+  const setMsg = (text, type) => {
+    msgEl.textContent = text || '';
+    msgEl.className = 'pm-msg' + (text ? ' show ' + (type || 'info') : '');
+  };
+
+  let statusTimer = null;
+  const refreshBedtimeUI = () => {
+    const b = ctx.storage.getMeta().settings.bedtime;
+    const activeMin = b && b.endsAt ? b.minutes : 0;
+    wrap.querySelectorAll('#pm-bedtime .seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.min) === activeMin);
+    });
+    $('#pm-bedtime-status').textContent = BedtimeController.describe(ctx.storage.getMeta());
+  };
+  refreshBedtimeUI();
+  statusTimer = setInterval(refreshBedtimeUI, 1000);
+
+  const close = () => {
+    if (statusTimer) clearInterval(statusTimer);
+    wrap.remove();
+  };
+
+  $('#pm-close').addEventListener('click', close);
+  wrap.addEventListener('click', (e) => {
+    if (e.target === wrap) close();
+  });
+
+  // ---- 내보내기 ----
+  $('#pm-export').addEventListener('click', async () => {
+    try {
+      const json = await ctx.storage.exportJSON();
+      downloadText(json, backupFilename(), 'application/json');
+      setMsg('백업 파일을 내려받았어요: ' + backupFilename(), 'ok');
+    } catch (err) {
+      console.error('[parent] 내보내기 실패', err);
+      setMsg('내보내기에 실패했어요: ' + (err && err.message ? err.message : err), 'err');
+    }
+  });
+
+  // ---- 불러오기 ----
+  const fileInput = $('#pm-file');
+  $('#pm-import').addEventListener('click', () => {
+    fileInput.value = '';
+    fileInput.click();
+  });
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    let text;
+    try {
+      text = await file.text();
+    } catch (err) {
+      setMsg('파일을 읽지 못했어요.', 'err');
+      return;
+    }
+    // 먼저 검사(적용 전 확인 대화상자)
+    let preview;
+    try {
+      preview = JSON.parse(text);
+      if (!preview || preview.app !== 'sian-playground' || Number(preview.schema) !== 1) {
+        throw new Error('이 앱에서 내보낸 백업 파일(.json)이 아니에요.');
+      }
+    } catch (err) {
+      setMsg('불러오기 실패: ' + (err && err.message ? err.message : '올바른 백업 파일이 아니에요.'), 'err');
+      return;
+    }
+    const ok = await confirmDialog({
+      title: '데이터 불러오기',
+      message: `지금 태블릿에 있는 색칠 그림과 도감을 이 백업 파일의 내용으로 바꿀까요?\n(${Object.keys(preview.dinos || {}).length}마리 공룡 기록, 별 ${Number(preview.meta && preview.meta.stars) || 0}개)`,
+      okLabel: '불러오기',
+      cancelLabel: '취소',
+    });
+    if (!ok) {
+      setMsg('불러오기를 취소했어요.', 'info');
+      return;
+    }
+    try {
+      const res = await ctx.storage.importJSON(text);
+      setMsg(`불러오기 완료! 공룡 ${res.dinos}마리 · 완성 ${res.completed}마리 · 별 ${res.stars}개`, 'ok');
+      toast('데이터를 불러왔어요!', 2200);
+      // 메뉴 통계 갱신
+      $('#pm-stars').textContent = String(res.stars);
+      $('#pm-completed').textContent = String(res.completed);
+      $('#pm-stats-updated')?.remove();
+      refreshBedtimeUI();
+      // 뒤에 보이는 화면도 새 데이터로 다시 그림
+      ctx.rerenderAfterImport();
+    } catch (err) {
+      console.error('[parent] 불러오기 실패', err);
+      setMsg('불러오기 실패: ' + (err && err.message ? err.message : err), 'err');
+    }
+  });
+
+  // ---- 취침 타이머 ----
+  wrap.querySelectorAll('#pm-bedtime .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const min = Number(btn.dataset.min);
+      try {
+        if (!min) {
+          await ctx.storage.updateMeta({ settings: { bedtime: { minutes: 0, endsAt: null } } });
+          setMsg('취침 타이머를 껐어요.', 'info');
+        } else {
+          const endsAt = Date.now() + min * 60000;
+          await ctx.storage.updateMeta({ settings: { bedtime: { minutes: min, endsAt } } });
+          setMsg(`취침 타이머를 ${min}분으로 맞췄어요. 시간이 되면 공룡이 잘 자라고 인사해요.`, 'ok');
+        }
+        playTick();
+        refreshBedtimeUI();
+      } catch (err) {
+        setMsg('타이머 저장에 실패했어요: ' + (err && err.message ? err.message : err), 'err');
+      }
+    });
+  });
+}
