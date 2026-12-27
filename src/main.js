@@ -3,12 +3,19 @@ import { Storage } from './core/storage.js';
 import * as audio from './core/audio.js';
 import { toast } from './core/ui.js';
 import { BedtimeController } from './core/bedtime.js';
+import {
+  APP_VERSION,
+  APP_VERSION_LABEL,
+  setServiceWorkerRegistration,
+  consumeUpdatedFlag,
+  runUpdateCheck,
+  checkForUpdate,
+  getSwVersion,
+} from './core/update.js';
 import { mountHome } from './screens/home.js';
 import { mountSelect } from './screens/select.js';
 import { mountPaint } from './screens/paint.js';
 import { mountGallery } from './screens/gallery.js';
-
-const APP_VERSION = '1.0.0';
 
 function parseRoute() {
   const raw = (location.hash || '#/home').replace(/^#\/?/, '');
@@ -46,6 +53,10 @@ async function boot() {
       router();
     },
     bedtime: null,
+    version: APP_VERSION,
+    runUpdateCheck,
+    checkForUpdate,
+    getSwVersion,
     get currentRoute() {
       return parseRoute();
     },
@@ -112,22 +123,33 @@ async function boot() {
   // 테스트/디버그용 아주 작은 공개 핸들 (앱 동작에는 영향 없음)
   window.SianApp = {
     version: APP_VERSION,
+    versionLabel: APP_VERSION_LABEL,
     ctx,
     storage,
     bedtime,
     route: () => parseRoute(),
     navigate: (h) => ctx.navigate(h),
+    runUpdateCheck,
+    checkForUpdate,
+    getSwVersion,
   };
 
   // 서비스워커(오프라인 캐시) 등록
   if ('serviceWorker' in navigator) {
     try {
-      const reg = await navigator.serviceWorker.register('./sw.js');
-      // 새 버전이 준비되면 조용히 다음 로드에 적용
-      reg.addEventListener('updatefound', () => { /* noop */ });
+      // updateViaCache: 'none' → 업데이트 확인 때 항상 새 sw.js를 받아 오도록
+      const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+      setServiceWorkerRegistration(reg);
+      reg.addEventListener('updatefound', () => { /* 새 버전은 설치 시 skipWaiting으로 자동 활성화 */ });
     } catch (err) {
       console.warn('[sw] 서비스워커 등록 실패 (온라인 상태에서만 동작할 수 있어요)', err && err.message);
     }
+  }
+
+  // 업데이트 버튼으로 새로고침된 직후라면 한 번만 안내
+  const justUpdated = consumeUpdatedFlag();
+  if (justUpdated) {
+    toast(`새 버전으로 업데이트했어요! (v${justUpdated})`, 2600);
   }
 }
 

@@ -90,6 +90,14 @@ export async function openParentMenu(ctx) {
         </div>
         <p class="pm-hint" id="pm-bedtime-status">꺼져 있어요.</p>
       </section>
+      <section class="pm-section">
+        <h3>앱 정보 · 업데이트</h3>
+        <div class="pm-row pm-update-row">
+          <button class="btn-primary" id="pm-update" type="button">🔄 새 버전 업데이트</button>
+          <span class="pm-version" id="pm-version">현재 버전 ${escapeHtml(ctx.version ? 'v' + ctx.version : '')}</span>
+        </div>
+        <p class="pm-hint">인터넷에 연결돼 있을 때 새 버전이 있으면 바로 받아 새로고침해요. 시안이의 색칠 그림·별·도감은 그대로 남아 있어요.</p>
+      </section>
       <div class="pm-msg" id="pm-msg" role="status"></div>
     </div>`;
   root.appendChild(wrap);
@@ -187,6 +195,38 @@ export async function openParentMenu(ctx) {
       console.error('[parent] 불러오기 실패', err);
       setMsg('불러오기 실패: ' + (err && err.message ? err.message : err), 'err');
     }
+  });
+
+  // ---- 앱 정보·업데이트 ----
+  (async () => {
+    try {
+      const sw = typeof ctx.getSwVersion === 'function' ? await ctx.getSwVersion() : null;
+      const verEl = $('#pm-version');
+      if (verEl) verEl.textContent = `현재 버전 v${ctx.version || '-'}` + (sw ? ` · 캐시 ${sw}` : '');
+    } catch (_) { /* noop */ }
+  })();
+  $('#pm-update').addEventListener('click', async () => {
+    const btn = $('#pm-update');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const label = btn.textContent;
+    btn.textContent = '⏳ 업데이트 확인 중…';
+    setMsg('새 버전을 확인하고 있어요…', 'info');
+    let res;
+    try {
+      res = await ctx.runUpdateCheck();
+    } catch (err) {
+      res = { status: 'error', message: '업데이트를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.' };
+    }
+    if (res.status === 'updated') {
+      // 곧 새로고침되며, 새 페이지에서 "새 버전으로 업데이트했어요!" 토스트가 떠요
+      setMsg(res.message + ' 잠시만요…', 'ok');
+      return;
+    }
+    setMsg(res.message, res.status === 'latest' ? 'ok' : res.status === 'error' ? 'err' : 'info');
+    toast(res.message, 2400);
+    btn.disabled = false;
+    btn.textContent = label;
   });
 
   // ---- 취침 타이머 ----

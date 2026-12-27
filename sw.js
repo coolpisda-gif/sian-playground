@@ -1,6 +1,6 @@
 // 시안이의 꼬마 놀이터 — Service Worker (자동 생성: scripts/build_sw.py)
 // 완전 오프라인: 모든 HTML/CSS/JS/이미지/음성을 미리 캐시하고 캐시 우선으로 응답합니다.
-const VERSION = 'vb1ac5850c1';
+const VERSION = 'v0ce6b599ce';
 const CACHE_NAME = 'sian-playground-' + VERSION;
 const PRECACHE = [
   "./",
@@ -20,18 +20,23 @@ const PRECACHE = [
   "./assets/cards/card_car.webp",
   "./assets/cards/card_coloring.webp",
   "./assets/cards/card_racer.webp",
+  "./assets/dinosaurs/brachio_bedtime.webp",
   "./assets/dinosaurs/brachio_color.webp",
   "./assets/dinosaurs/brachio_lineart.png",
   "./assets/dinosaurs/brachio_mask.png",
+  "./assets/dinosaurs/ptero_bedtime.webp",
   "./assets/dinosaurs/ptero_color.webp",
   "./assets/dinosaurs/ptero_lineart.png",
   "./assets/dinosaurs/ptero_mask.png",
+  "./assets/dinosaurs/stego_bedtime.webp",
   "./assets/dinosaurs/stego_color.webp",
   "./assets/dinosaurs/stego_lineart.png",
   "./assets/dinosaurs/stego_mask.png",
+  "./assets/dinosaurs/trex_bedtime.webp",
   "./assets/dinosaurs/trex_color.webp",
   "./assets/dinosaurs/trex_lineart.png",
   "./assets/dinosaurs/trex_mask.png",
+  "./assets/dinosaurs/trike_bedtime.webp",
   "./assets/dinosaurs/trike_color.webp",
   "./assets/dinosaurs/trike_lineart.png",
   "./assets/dinosaurs/trike_mask.png",
@@ -45,6 +50,7 @@ const PRECACHE = [
   "./src/core/parent.js",
   "./src/core/storage.js",
   "./src/core/ui.js",
+  "./src/core/update.js",
   "./src/data.js",
   "./src/games/coloring/engine.js",
   "./src/main.js",
@@ -75,6 +81,11 @@ self.addEventListener('activate', (event) => {
       ))
       .then(() => self.clients.claim())
   );
+});
+
+// 업데이트 버튼에서 대기 중인 새 워커에게 즉시 활성화를 요청할 때
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {

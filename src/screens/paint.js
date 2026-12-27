@@ -16,24 +16,50 @@ function template(dino) {
 
   const sizes = BRUSH_SIZES.map(
     (s) =>
-      `<button class="size-btn" type="button" data-size="${s.width}" data-sid="${s.id}" title="${s.name}" aria-label="붓 크기 ${s.name}" aria-pressed="false">
-         <span class="size-dot" style="width:${s.dot}px;height:${s.dot}px"></span><span class="size-label">${s.name}</span>
+      `<button class="size-btn" type="button" data-size="${s.width}" data-sid="${s.id}" title="${s.name}" aria-label="붓 크기 ${s.name}" aria-pressed="false" style="--d:${s.dot}">
+         <span class="size-dot"></span><span class="size-label">${s.name}</span>
        </button>`
   ).join('');
 
   return `
     <div class="screen paint-screen" data-dino="${dino.id}">
       <header class="topbar paint-top">
-        <button class="icon-btn" id="pt-back" type="button">← 공룡 고르기</button>
-        <div class="paint-heading"><span aria-hidden="true">🎨</span> <b>${escapeHtml(dino.ko)}</b> 색칠하기</div>
-        <div class="topbar-right">
+        <div class="pt-left">
+          <button class="icon-btn pt-back" id="pt-back" type="button" aria-label="공룡 고르기로 돌아가기">← <span class="pt-label">공룡 고르기</span></button>
+          <button class="pt-btn" id="btn-undo" type="button" disabled title="실행 취소"><span class="pt-ico" aria-hidden="true">↶</span><span class="pt-label">실행 취소</span></button>
+          <button class="pt-btn" id="btn-clear" type="button" title="전체 지우기"><span class="pt-ico" aria-hidden="true">🗑️</span><span class="pt-label">전체 지우기</span></button>
+        </div>
+        <div class="pt-center">
+          <span class="ko-name">${escapeHtml(dino.ko)}</span>
+          <span class="en-name">${escapeHtml(dino.en)}</span>
+          <span class="badge badge-${dino.badge.type}">${dino.badge.emoji} ${dino.badge.label}</span>
+          <div class="voice-group">
+            <button class="voice-btn" type="button" data-voice="name" title="이름 듣기">🔊 이름</button>
+            <button class="voice-btn" type="button" data-voice="trait" title="어떤 공룡인지 듣기">🔊 특징</button>
+          </div>
+        </div>
+        <div class="pt-right">
           <span class="save-chip" id="save-chip">💾 자동 저장</span>
+          <button class="pt-btn" id="btn-hint" type="button" aria-pressed="false" title="진짜 색깔 힌트"><span class="pt-ico" aria-hidden="true">🖼️</span><span class="pt-label">진짜 색깔</span></button>
+          <button class="complete-btn" id="btn-complete" type="button"><span class="complete-star" aria-hidden="true">⭐</span> 완성!</button>
           ${parentButtonHTML()}
         </div>
       </header>
 
       <main class="paint-main">
-        <div class="canvas-wrap">
+        <aside class="rail rail-left" aria-label="색칠 도구">
+          <div class="rail-tools" role="group" aria-label="그리기 도구">
+            <button class="tool-btn" type="button" data-tool="solid" aria-pressed="true" title="일반 붓"><span class="tool-ico" aria-hidden="true">🖌️</span><span class="tool-name">일반 붓</span></button>
+            <button class="tool-btn" type="button" data-tool="sparkle" aria-pressed="false" title="반짝이 붓"><span class="tool-ico" aria-hidden="true">✨</span><span class="tool-name">반짝이</span></button>
+            <button class="tool-btn" type="button" data-tool="rainbow" aria-pressed="false" title="무지개 붓"><span class="tool-ico" aria-hidden="true">🌈</span><span class="tool-name">무지개</span></button>
+            <button class="tool-btn" type="button" data-tool="bucket" aria-pressed="false" title="톡톡 채우기"><span class="tool-ico" aria-hidden="true">🪣</span><span class="tool-name">톡톡 채우기</span></button>
+            <button class="tool-btn" type="button" data-tool="eraser" aria-pressed="false" title="지우개"><span class="tool-ico" aria-hidden="true">🧽</span><span class="tool-name">지우개</span></button>
+          </div>
+          <div class="rail-divider"></div>
+          <div class="sizes" role="group" aria-label="붓 크기">${sizes}</div>
+        </aside>
+
+        <section class="canvas-wrap">
           <div class="canvas-card">
             <canvas id="paint-canvas" width="${SIZE}" height="${SIZE}" aria-label="${escapeHtml(dino.ko)} 색칠 그림판"></canvas>
           </div>
@@ -42,41 +68,11 @@ function template(dino) {
             <img src="${dino.colorImg}" alt="${escapeHtml(dino.ko)} 실제 색깔" draggable="false">
             <button class="hint-close" id="hint-close" type="button" aria-label="힌트 닫기">✕</button>
           </aside>
-        </div>
-
-        <section class="info-bar" aria-label="공룡 소개">
-          <div class="name-group">
-            <span class="ko-name">${escapeHtml(dino.ko)}</span>
-            <span class="en-name">${escapeHtml(dino.en)}</span>
-            <span class="badge badge-${dino.badge.type}">${dino.badge.emoji} ${dino.badge.label}</span>
-          </div>
-          <div class="voice-group">
-            <button class="voice-btn" type="button" data-voice="name">🔊 이름 듣기</button>
-            <button class="voice-btn" type="button" data-voice="trait">🔊 어떤 공룡인지 듣기</button>
-          </div>
         </section>
 
-        <section class="toolbar" aria-label="색칠 도구">
-          <div class="tool-row colors-row">
-            <div class="palette" role="group" aria-label="12색 물감">${swatches}</div>
-            <div class="tool-divider"></div>
-            <div class="special-tools" role="group" aria-label="특별한 붓">
-              <button class="tool-btn" type="button" data-tool="sparkle" aria-pressed="false"><span class="tool-ico">✨</span><span>반짝이</span></button>
-              <button class="tool-btn" type="button" data-tool="rainbow" aria-pressed="false"><span class="tool-ico">🌈</span><span>무지개</span></button>
-              <button class="tool-btn" type="button" data-tool="bucket" aria-pressed="false"><span class="tool-ico">🪣</span><span>톡톡 채우기</span></button>
-              <button class="tool-btn" type="button" data-tool="eraser" aria-pressed="false"><span class="tool-ico">🧽</span><span>지우개</span></button>
-            </div>
-          </div>
-          <div class="tool-row action-row">
-            <div class="sizes" role="group" aria-label="붓 크기">${sizes}</div>
-            <div class="tool-divider"></div>
-            <button class="tool-btn" id="btn-undo" type="button" disabled><span class="tool-ico">↶</span><span>실행 취소</span></button>
-            <button class="tool-btn" id="btn-clear" type="button"><span class="tool-ico">🗑️</span><span>전체 지우기</span></button>
-            <button class="tool-btn" id="btn-hint" type="button" aria-pressed="false"><span class="tool-ico">🖼️</span><span>진짜 색깔</span></button>
-            <div class="tool-spacer"></div>
-            <button class="complete-btn" id="btn-complete" type="button"><span class="complete-star" aria-hidden="true">⭐</span> 완성!</button>
-          </div>
-        </section>
+        <aside class="rail rail-right" aria-label="12색 물감">
+          <div class="palette" role="group" aria-label="12색 물감">${swatches}</div>
+        </aside>
       </main>
     </div>`;
 }

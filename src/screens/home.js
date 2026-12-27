@@ -1,5 +1,5 @@
 // 메인 화면: 큰 그림 카드 3장 (GAME 01 진입 가능, GAME 02·03 준비중 배지)
-import { toast } from '../core/ui.js';
+import { toast, escapeHtml } from '../core/ui.js';
 import { parentButtonHTML, bindParentButton } from '../core/parent.js';
 import { playTick } from '../core/audio.js';
 
@@ -65,10 +65,33 @@ export async function mountHome(root, ctx) {
 
       <footer class="home-foot">
         <span>광고 없음</span><span class="dot">·</span><span>결제 없음</span><span class="dot">·</span><span>인터넷 없이도 놀 수 있어요</span>
+        <button class="update-chip" id="home-update-btn" type="button" title="새 버전 업데이트 확인" aria-label="새 버전 업데이트 확인 (현재 v${escapeHtml(ctx.version || '')})">↻ v${escapeHtml(ctx.version || '')} 업데이트 확인</button>
       </footer>
     </div>`;
 
   bindParentButton(root, ctx);
+
+  // 작은 버전/업데이트 확인 버튼 (과하지 않게 홈 하단에)
+  const updateBtn = root.querySelector('#home-update-btn');
+  if (updateBtn) {
+    updateBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (updateBtn.disabled) return;
+      updateBtn.disabled = true;
+      updateBtn.classList.add('checking');
+      let res;
+      try {
+        res = await ctx.runUpdateCheck();
+      } catch (err) {
+        res = { status: 'error', message: '업데이트를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.' };
+      }
+      toast(res.message, 2400);
+      if (res.status !== 'updated') {
+        updateBtn.disabled = false;
+        updateBtn.classList.remove('checking');
+      }
+    });
+  }
 
   root.querySelector('#card-coloring').addEventListener('click', () => {
     playTick();

@@ -71,7 +71,7 @@ export class BedtimeController {
       </div>
       <div class="bedtime-scene">
         <div class="sleepy-dino">
-          <img src="${escapeHtml(dino.colorImg)}" alt="${escapeHtml(dino.ko)}">
+          <img src="${escapeHtml(dino.bedtimeImg || dino.colorImg)}" alt="${escapeHtml(dino.ko)}">
           <span class="zzz z1">Z</span><span class="zzz z2">z</span><span class="zzz z3">z</span>
         </div>
         <div class="bedtime-bubble">
