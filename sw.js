@@ -1,12 +1,14 @@
 // 시안이의 꼬마 놀이터 — Service Worker (자동 생성: scripts/build_sw.py)
 // 완전 오프라인: 모든 HTML/CSS/JS/이미지/음성을 미리 캐시하고 캐시 우선으로 응답합니다.
-const VERSION = 'v7c302afbf6';
+const VERSION = 'v169de70070';
 const CACHE_NAME = 'sian-playground-' + VERSION;
 const PRECACHE = [
   "./",
   "./index.html",
   "./assets/audio/bedtime.mp3",
   "./assets/audio/celebrate.mp3",
+  "./assets/audio/greet_brachio.mp3",
+  "./assets/audio/greet_trike.mp3",
   "./assets/audio/name_allo.mp3",
   "./assets/audio/name_ankylo.mp3",
   "./assets/audio/name_argentino.mp3",
@@ -214,6 +216,10 @@ const PRECACHE = [
   "./src/core/ui.js",
   "./src/core/update.js",
   "./src/data.js",
+  "./src/games/adventure/data.js",
+  "./src/games/adventure/dinos3d.js",
+  "./src/games/adventure/engine.js",
+  "./src/games/adventure/world3d.js",
   "./src/games/coloring/engine.js",
   "./src/games/racer/cars3d.js",
   "./src/games/racer/data.js",
@@ -223,6 +229,7 @@ const PRECACHE = [
   "./src/games/racer/util3d.js",
   "./src/games/racer/world3d.js",
   "./src/main.js",
+  "./src/screens/adventure.js",
   "./src/screens/gallery.js",
   "./src/screens/home.js",
   "./src/screens/paint.js",

@@ -28,6 +28,35 @@ function normalizeRacer(r) {
   return out;
 }
 
+// GAME 02 공룡 자동차 대모험 — 독립 네임스페이스(meta.adventure)
+function defaultAdventure() {
+  return { collectedStars: [], pos: null, greeted: [] };
+}
+
+function normalizeAdventure(a) {
+  const out = defaultAdventure();
+  if (a && typeof a === 'object') {
+    if (Array.isArray(a.collectedStars)) {
+      const seen = new Set();
+      for (const v of a.collectedStars) {
+        const n = Number(v);
+        if (Number.isInteger(n) && n >= 1 && n <= 10 && !seen.has(n)) { seen.add(n); out.collectedStars.push(n); }
+      }
+      out.collectedStars.sort((x, y) => x - y);
+    }
+    if (a.pos && typeof a.pos === 'object') {
+      const x = Number(a.pos.x), z = Number(a.pos.z), heading = Number(a.pos.heading);
+      if (Number.isFinite(x) && Number.isFinite(z) && Number.isFinite(heading) && Math.abs(x) < 130 && Math.abs(z) < 130) {
+        out.pos = { x: +x.toFixed(2), z: +z.toFixed(2), heading: +heading.toFixed(3) };
+      }
+    }
+    if (Array.isArray(a.greeted)) {
+      out.greeted = a.greeted.filter((g) => g === 'brachio' || g === 'trike');
+    }
+  }
+  return out;
+}
+
 export function defaultMeta() {
   return {
     stars: 0,
@@ -35,6 +64,7 @@ export function defaultMeta() {
       bedtime: { minutes: 0, endsAt: null },
     },
     racer: defaultRacer(),
+    adventure: defaultAdventure(),
     updatedAt: Date.now(),
   };
 }
@@ -50,6 +80,7 @@ function normalizeMeta(m) {
     endsAt: Number.isFinite(Number(b.endsAt)) && Number(b.endsAt) > 0 ? Number(b.endsAt) : null,
   };
   out.racer = normalizeRacer(m && m.racer);
+  out.adventure = normalizeAdventure(m && m.adventure);
   return out;
 }
 
@@ -312,6 +343,7 @@ export class Storage {
       stars: obj.meta.stars,
       settings: { bedtime: { minutes: 0, endsAt: null } },
       racer: obj.meta.racer,
+      adventure: obj.meta.adventure,
       updatedAt: Date.now(),
       importedAt: Date.now(),
     });

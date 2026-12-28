@@ -1,4 +1,4 @@
-// 메인 화면: 큰 그림 카드 3장 (GAME 01·03 진입 가능, GAME 02 준비중 배지)
+// 메인 화면: 큰 그림 카드 3장 (GAME 01·02·03 모두 진입 가능)
 import { toast, escapeHtml } from '../core/ui.js';
 import { DINOS } from '../data.js';
 import { parentButtonHTML, bindParentButton } from '../core/parent.js';
@@ -39,17 +39,17 @@ export async function mountHome(root, ctx) {
           </div>
         </button>
 
-        <div class="game-card card-soon" id="card-car" role="note" tabindex="0" aria-label="GAME 02 공룡 자동차 대모험, 곧 열려요 준비중">
+        <button class="game-card card-active" id="card-car" type="button" aria-label="GAME 02 공룡 자동차 대모험, 놀러 가기">
           <div class="card-art">
             <img src="./assets/cards/card_car.webp" alt="공룡이 자동차를 타고 길을 달리는 모습">
             <span class="card-no">GAME 02</span>
           </div>
           <div class="card-body">
             <h2 class="card-title">공룡 자동차 대모험</h2>
-            <p class="card-desc">공룡이 자동차를 타고 모험을 떠나요!</p>
-            <span class="soon-badge">곧 열려요 · 준비중</span>
+            <p class="card-desc">공룡 마을에서 자동차를 몰고 공룡 친구를 만나요!</p>
+            <span class="card-cta">▶ 놀러 가기</span>
           </div>
-        </div>
+        </button>
 
         <button class="game-card card-active" id="card-racer" type="button" aria-label="GAME 03 꼬마 자동차 레이서, 놀러 가기">
           <div class="card-art">
@@ -106,17 +106,10 @@ export async function mountHome(root, ctx) {
     playTick();
     ctx.navigate('#/racer');
   });
-  // 준비중 카드(GAME 02): 가짜 버튼이 아니라, 아직 준비 중이라고 정직하게 알려 주기만 합니다.
-  {
-    const el = root.querySelector('#card-car');
-    el.addEventListener('click', () => toast('아직 준비 중이에요. 곧 열려요! 🚧', 1800));
-    el.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toast('아직 준비 중이에요. 곧 열려요! 🚧', 1800);
-      }
-    });
-  }
+  root.querySelector('#card-car').addEventListener('click', () => {
+    playTick();
+    ctx.navigate('#/adventure');
+  });
 
   // 도감 완성 현황을 별 옆에 작게 보여 주기 (선택 정보)
   ctx.storage.getAllDinos().then((dinos) => {
