@@ -8,12 +8,33 @@ const LS_PREFIX = 'sian-playground:';
 const APP_ID = 'sian-playground';
 const SCHEMA = 1;
 
+function defaultRacer() {
+  return { plays: 0, best: {}, lastCar: null, lastCourse: null };
+}
+
+function normalizeRacer(r) {
+  const out = defaultRacer();
+  if (r && typeof r === 'object') {
+    out.plays = Number.isFinite(Number(r.plays)) ? Math.max(0, Math.floor(Number(r.plays))) : 0;
+    if (r.best && typeof r.best === 'object' && !Array.isArray(r.best)) {
+      for (const k of Object.keys(r.best)) {
+        const v = Number(r.best[k]);
+        if (/^[a-z]{1,16}$/.test(k) && Number.isFinite(v) && v >= 0) out.best[k] = Math.min(99, Math.floor(v));
+      }
+    }
+    if (typeof r.lastCar === 'string' && /^[a-z]{1,16}$/.test(r.lastCar)) out.lastCar = r.lastCar;
+    if (typeof r.lastCourse === 'string' && /^[a-z]{1,16}$/.test(r.lastCourse)) out.lastCourse = r.lastCourse;
+  }
+  return out;
+}
+
 export function defaultMeta() {
   return {
     stars: 0,
     settings: {
       bedtime: { minutes: 0, endsAt: null },
     },
+    racer: defaultRacer(),
     updatedAt: Date.now(),
   };
 }
@@ -28,6 +49,7 @@ function normalizeMeta(m) {
     minutes: Number(b.minutes) || 0,
     endsAt: Number.isFinite(Number(b.endsAt)) && Number(b.endsAt) > 0 ? Number(b.endsAt) : null,
   };
+  out.racer = normalizeRacer(m && m.racer);
   return out;
 }
 
@@ -289,6 +311,7 @@ export class Storage {
     const meta = normalizeMeta({
       stars: obj.meta.stars,
       settings: { bedtime: { minutes: 0, endsAt: null } },
+      racer: obj.meta.racer,
       updatedAt: Date.now(),
       importedAt: Date.now(),
     });

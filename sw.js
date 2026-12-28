@@ -1,6 +1,6 @@
 // 시안이의 꼬마 놀이터 — Service Worker (자동 생성: scripts/build_sw.py)
 // 완전 오프라인: 모든 HTML/CSS/JS/이미지/음성을 미리 캐시하고 캐시 우선으로 응답합니다.
-const VERSION = 'v45b08ccd73';
+const VERSION = 'vfeaaa3a612';
 const CACHE_NAME = 'sian-playground-' + VERSION;
 const PRECACHE = [
   "./",
@@ -193,6 +193,18 @@ const PRECACHE = [
   "./assets/icons/icon-180.png",
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512.png",
+  "./assets/racer/cars/car_bulldozer.webp",
+  "./assets/racer/cars/car_bus.webp",
+  "./assets/racer/cars/car_dino.webp",
+  "./assets/racer/cars/car_fire.webp",
+  "./assets/racer/cars/car_police.webp",
+  "./assets/racer/cars/car_sport.webp",
+  "./assets/racer/courses/course_beach.webp",
+  "./assets/racer/courses/course_city.webp",
+  "./assets/racer/courses/course_dino.webp",
+  "./assets/racer/courses/course_park.webp",
+  "./assets/racer/courses/course_rainbow.webp",
+  "./assets/racer/courses/course_snow.webp",
   "./css/app.css",
   "./manifest.json",
   "./src/core/audio.js",
@@ -203,11 +215,21 @@ const PRECACHE = [
   "./src/core/update.js",
   "./src/data.js",
   "./src/games/coloring/engine.js",
+  "./src/games/racer/cars3d.js",
+  "./src/games/racer/data.js",
+  "./src/games/racer/engine.js",
+  "./src/games/racer/sound.js",
+  "./src/games/racer/track.js",
+  "./src/games/racer/util3d.js",
+  "./src/games/racer/world3d.js",
   "./src/main.js",
   "./src/screens/gallery.js",
   "./src/screens/home.js",
   "./src/screens/paint.js",
-  "./src/screens/select.js"
+  "./src/screens/racer.js",
+  "./src/screens/select.js",
+  "./vendor/RoundedBoxGeometry.js",
+  "./vendor/three.module.min.js"
 ];
 
 const SCOPE = self.registration ? self.registration.scope : self.location.href.replace(/sw\.js.*$/, '');

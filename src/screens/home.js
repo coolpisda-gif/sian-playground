@@ -1,4 +1,4 @@
-// 메인 화면: 큰 그림 카드 3장 (GAME 01 진입 가능, GAME 02·03 준비중 배지)
+// 메인 화면: 큰 그림 카드 3장 (GAME 01·03 진입 가능, GAME 02 준비중 배지)
 import { toast, escapeHtml } from '../core/ui.js';
 import { DINOS } from '../data.js';
 import { parentButtonHTML, bindParentButton } from '../core/parent.js';
@@ -51,17 +51,17 @@ export async function mountHome(root, ctx) {
           </div>
         </div>
 
-        <div class="game-card card-soon" id="card-racer" role="note" tabindex="0" aria-label="GAME 03 꼬마 자동차 레이서, 곧 열려요 준비중">
+        <button class="game-card card-active" id="card-racer" type="button" aria-label="GAME 03 꼬마 자동차 레이서, 놀러 가기">
           <div class="card-art">
             <img src="./assets/cards/card_racer.webp" alt="공룡이 빨간 경주 자동차를 타고 달리는 모습">
             <span class="card-no">GAME 03</span>
           </div>
           <div class="card-body">
             <h2 class="card-title">꼬마 자동차 레이서</h2>
-            <p class="card-desc">빨간 자동차로 신나게 달려요!</p>
-            <span class="soon-badge">곧 열려요 · 준비중</span>
+            <p class="card-desc">자동차 6종·코스 6종을 골라 쌩쌩 달려요!</p>
+            <span class="card-cta">▶ 놀러 가기</span>
           </div>
-        </div>
+        </button>
       </main>
 
       <footer class="home-foot">
@@ -102,9 +102,13 @@ export async function mountHome(root, ctx) {
     playTick();
     ctx.navigate('#/gallery');
   });
-  // 준비중 카드: 가짜 버튼이 아니라, 아직 준비 중이라고 정직하게 알려 주기만 합니다.
-  for (const id of ['#card-car', '#card-racer']) {
-    const el = root.querySelector(id);
+  root.querySelector('#card-racer').addEventListener('click', () => {
+    playTick();
+    ctx.navigate('#/racer');
+  });
+  // 준비중 카드(GAME 02): 가짜 버튼이 아니라, 아직 준비 중이라고 정직하게 알려 주기만 합니다.
+  {
+    const el = root.querySelector('#card-car');
     el.addEventListener('click', () => toast('아직 준비 중이에요. 곧 열려요! 🚧', 1800));
     el.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {

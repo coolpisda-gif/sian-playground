@@ -1156,3 +1156,325 @@ img { -webkit-user-drag: none; }
 @media (max-width: 640px) {
   .dino-grid, .gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ============================================================
+   GAME 03. 꼬마 자동차 레이서 (v2.0 — 3D 레이서)
+   ============================================================ */
+.racer-select-screen { gap: 8px; }
+
+.racer-title { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- 고르기 화면 ---------- */
+.racer-select {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column; justify-content: center;
+  gap: clamp(8px, 1.2vh, 16px);
+  padding: 0 2px;
+}
+.racer-sec { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.racer-sec-title {
+  margin: 0; display: flex; align-items: center; gap: 9px;
+  font-size: clamp(16px, 1.65vw, 23px); font-weight: 900; color: #5a3a1e;
+}
+.step-no {
+  width: 28px; height: 28px; border-radius: 50%;
+  background: #ff9500; color: #fff; font-size: 16px; font-weight: 900;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 0 #d97a00;
+}
+.racer-grid {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(7px, 0.85vw, 13px);
+}
+.racer-card {
+  display: flex; flex-direction: column; align-items: stretch;
+  padding: 0 0 7px; margin: 0;
+  border-radius: 20px; background: #fff;
+  border: 3px solid #f1e4cc;
+  box-shadow: 0 4px 0 rgba(160, 110, 50, .22), 0 6px 14px rgba(160, 110, 50, .12);
+  cursor: pointer; overflow: hidden; text-align: center; color: inherit;
+  transition: transform .1s ease, border-color .1s ease, box-shadow .1s ease;
+  min-width: 0;
+}
+.racer-card:hover { transform: translateY(-2px); }
+.racer-card:active { transform: translateY(2px) scale(.98); }
+.racer-card.selected {
+  border-color: #ff9500;
+  box-shadow: 0 0 0 4px rgba(255, 180, 60, .38), 0 5px 0 rgba(200, 120, 20, .32);
+  transform: translateY(-2px);
+}
+.rc-art {
+  position: relative; display: block; width: 100%;
+  aspect-ratio: 16 / 10; overflow: hidden; background: #ffeccc;
+}
+.rc-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rc-badge {
+  position: absolute; top: 6px; left: 6px;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: rgba(255, 255, 255, .94);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; box-shadow: 0 2px 5px rgba(0, 0, 0, .16);
+}
+.racer-card.selected .rc-badge { background: #ff9500; }
+.rc-name {
+  margin-top: 6px; padding: 0 4px;
+  font-size: clamp(13px, 1.25vw, 17px); font-weight: 900; color: #5a3a1e;
+  line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rc-desc {
+  padding: 0 4px;
+  font-size: clamp(10px, 0.95vw, 13px); font-weight: 600; color: #9a8a76;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.racer-foot {
+  flex: none; display: flex; align-items: center; justify-content: center;
+  gap: clamp(14px, 2vw, 30px); padding: 2px 8px 4px;
+}
+.racer-picked {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 20px; border-radius: 999px;
+  background: #fff7e6; border: 2px solid #ffd48a;
+  font-size: clamp(14px, 1.3vw, 18px); font-weight: 700; color: #7a5a3a;
+  white-space: nowrap;
+}
+.racer-picked b { color: #c96a00; font-weight: 900; }
+.racer-picked span { opacity: .5; }
+.racer-go {
+  border: none; cursor: pointer; color: #fff;
+  font-size: clamp(22px, 2.2vw, 31px); font-weight: 900; letter-spacing: -0.5px;
+  padding: 9px 44px; border-radius: 999px;
+  background: linear-gradient(180deg, #ffb02e, #ff8a1f);
+  box-shadow: 0 6px 0 #cf6600, 0 10px 22px rgba(210, 110, 0, .32);
+  transition: transform .08s;
+}
+.racer-go:active { transform: translateY(4px); box-shadow: 0 2px 0 #cf6600; }
+
+/* ---------- 3D 주행 화면 ---------- */
+.racer-play { position: fixed; inset: 0; overflow: hidden; background: #9fd8ff; }
+.racer-stage { position: absolute; inset: 0; overflow: hidden; }
+.racer-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+.rh-top {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 5;
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 16px; pointer-events: none;
+}
+.rh-chip {
+  pointer-events: auto;
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 48px; padding: 0 16px; border-radius: 999px;
+  background: rgba(255, 250, 240, .93);
+  border: 3px solid rgba(255, 255, 255, .9);
+  box-shadow: 0 3px 0 rgba(120, 80, 30, .26), 0 4px 14px rgba(0, 0, 0, .16);
+  font-weight: 900; font-size: clamp(15px, 1.45vw, 20px); color: #5a3a1e;
+  white-space: nowrap; cursor: pointer; font-family: inherit;
+}
+button.rh-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(120, 80, 30, .26); }
+.rh-quit { flex: none; }
+.rh-progress {
+  flex: 1; position: relative; height: 22px; min-width: 120px; margin: 0 10px 0 6px;
+  border-radius: 999px; background: rgba(255, 255, 255, .58);
+  border: 3px solid rgba(255, 255, 255, .95);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .14), 0 3px 0 rgba(120, 80, 30, .2);
+  pointer-events: none;
+}
+.rh-progress::after {
+  content: '🏁'; position: absolute; right: -14px; top: -19px; font-size: 26px;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .25));
+}
+.rh-progress-fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+  border-radius: 999px; background: linear-gradient(90deg, #ffd23f, #ff8a1f);
+  transition: width .1s linear;
+}
+.rh-progress-car {
+  position: absolute; top: 50%; left: 0%; transform: translate(-50%, -50%);
+  font-size: 25px; line-height: 1; transition: left .1s linear;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .28));
+}
+.rh-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.rh-stars b { color: #e07a00; font-size: 1.15em; }
+.rh-stars.pop { animation: starPop .4s ease; }
+.rh-btn.off { opacity: .85; background: rgba(230, 230, 235, .9); }
+.rh-btn.tilt { background: #e3f4ff; border-color: #b8e6ff; color: #1b6fa8; }
+
+.rh-course-tag {
+  position: absolute; top: 72px; left: 50%; transform: translateX(-50%); z-index: 4;
+  padding: 5px 18px; border-radius: 999px;
+  background: rgba(40, 30, 30, .42); color: #fff;
+  font-size: 15px; font-weight: 800; white-space: nowrap;
+  backdrop-filter: blur(4px); pointer-events: none;
+}
+
+.rh-ready {
+  position: absolute; inset: 0; z-index: 6; pointer-events: none;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding-top: 12vh;
+  transition: opacity .28s ease, transform .28s ease;
+}
+.rh-ready span {
+  font-size: clamp(46px, 6.8vw, 96px); font-weight: 900; color: #fff;
+  letter-spacing: -2px;
+  text-shadow: 0 6px 0 #ff8a1f, 0 12px 0 rgba(190, 90, 0, .55), 0 18px 40px rgba(0, 0, 0, .3);
+  animation: readyPulse .55s ease-in-out infinite alternate;
+}
+.rh-ready.hide { opacity: 0; transform: scale(1.25); }
+
+.rh-toast {
+  position: absolute; left: 50%; bottom: 152px; z-index: 8;
+  transform: translateX(-50%) translateY(10px);
+  padding: 10px 22px; border-radius: 999px; max-width: 80vw; text-align: center;
+  background: rgba(255, 248, 232, .96); color: #6a4a22;
+  font-size: 17px; font-weight: 800;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .2);
+  opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none;
+}
+.rh-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.rh-boost, .rh-jump {
+  position: absolute; left: 50%; top: 34%; z-index: 5;
+  transform: translate(-50%, -50%) scale(.6);
+  font-size: clamp(36px, 4.6vw, 68px); font-weight: 900; color: #fff;
+  letter-spacing: -1px; opacity: 0; pointer-events: none;
+  text-shadow: 0 5px 0 #0090c8, 0 0 26px rgba(0, 220, 255, .85);
+}
+.rh-jump { top: 43%; text-shadow: 0 5px 0 #d05500, 0 0 24px rgba(255, 170, 0, .75); }
+.rh-boost.show { animation: boostPop .95s ease-out; }
+.rh-jump.show { animation: boostPop .85s ease-out; }
+
+.rh-buttons { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.rh-dir {
+  pointer-events: auto; position: absolute; bottom: 18px;
+  width: clamp(112px, 12vw, 164px); height: clamp(112px, 12vw, 164px);
+  border-radius: 50%; border: 5px solid rgba(255, 255, 255, .88);
+  background: rgba(255, 255, 255, .34); color: #fff; cursor: pointer;
+  font-size: clamp(46px, 5vw, 70px); font-weight: 900; font-family: inherit;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 6px 0 rgba(60, 40, 20, .28), 0 8px 24px rgba(0, 0, 0, .18);
+  backdrop-filter: blur(4px); touch-action: none;
+  text-shadow: 0 3px 6px rgba(0, 0, 0, .35);
+  transition: transform .06s, background .06s;
+}
+.rh-left { left: 22px; }
+.rh-right { right: 22px; }
+.rh-dir.pressed, .rh-dir:active {
+  background: rgba(255, 200, 90, .78);
+  transform: translateY(4px) scale(.96);
+  box-shadow: 0 2px 0 rgba(60, 40, 20, .28);
+}
+.rh-buttons.hide-dir .rh-dir { display: none; }
+.rh-horn {
+  pointer-events: auto; position: absolute; bottom: 30px; left: 50%;
+  transform: translateX(-50%);
+  height: 76px; padding: 0 28px; border-radius: 999px; cursor: pointer;
+  border: 4px solid rgba(255, 255, 255, .92);
+  background: rgba(255, 190, 80, .9); color: #6a3a00;
+  font-family: inherit; font-weight: 900; font-size: clamp(18px, 1.8vw, 24px);
+  display: flex; align-items: center; gap: 8px;
+  box-shadow: 0 5px 0 rgba(180, 100, 0, .5), 0 6px 16px rgba(0, 0, 0, .2);
+}
+.rh-horn span { font-size: 30px; line-height: 1; }
+.rh-horn:active { transform: translateX(-50%) translateY(3px); box-shadow: 0 2px 0 rgba(180, 100, 0, .5); }
+
+.rh-tilt-hint {
+  position: absolute; bottom: 126px; left: 50%; transform: translateX(-50%); z-index: 6;
+  display: none; padding: 10px 24px; border-radius: 999px;
+  background: rgba(40, 30, 30, .55); color: #fff;
+  font-size: 18px; font-weight: 800; white-space: nowrap; pointer-events: none;
+}
+.rh-tilt-hint.show { display: block; }
+
+.racer-stage.boost .racer-canvas { filter: saturate(1.18) brightness(1.04); }
+.racer-stage.boost::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  box-shadow: inset 0 0 130px 32px rgba(130, 230, 255, .5);
+}
+.racer-stage.bump { animation: bumpShake .35s ease; }
+.racer-stage.finished .rh-top,
+.racer-stage.finished .rh-buttons,
+.racer-stage.finished .rh-course-tag,
+.racer-stage.finished .rh-ready,
+.racer-stage.finished .rh-tilt-hint,
+.racer-stage.finished .rh-toast {
+  opacity: 0; pointer-events: none; transition: opacity .3s;
+}
+
+/* ---------- 완주 축하 ---------- */
+.rh-finish {
+  position: absolute; inset: 0; z-index: 10; display: none;
+  align-items: center; justify-content: flex-end;
+  padding-right: clamp(18px, 5vw, 86px);
+  background: radial-gradient(circle at 30% 45%, rgba(255, 246, 222, .16), rgba(70, 35, 45, .38));
+}
+.rh-finish.show { display: flex; animation: rFadeIn .35s ease; }
+.rh-finish-card {
+  position: relative; z-index: 2; text-align: center;
+  padding: 22px 42px 24px; border-radius: 34px; max-width: min(600px, 56vw);
+  background: linear-gradient(180deg, #fffdf7, #fff1d2);
+  border: 5px solid #ffb84d;
+  box-shadow: 0 10px 0 rgba(190, 110, 20, .35), 0 22px 54px rgba(0, 0, 0, .32);
+  max-width: 88vw;
+  animation: rCardPop .58s cubic-bezier(.2, 1.45, .5, 1);
+}
+.rh-finish-medal {
+  font-size: clamp(56px, 6.5vw, 86px); line-height: 1;
+  filter: drop-shadow(0 6px 6px rgba(200, 120, 0, .35));
+  animation: rMedalBounce .8s ease-in-out infinite alternate;
+}
+.rh-finish-title {
+  margin: 2px 0 8px; font-size: clamp(30px, 3.4vw, 48px); font-weight: 900;
+  color: #d15a00; letter-spacing: -1px; word-break: keep-all;
+}
+.rh-finish-stars { margin: 0 0 4px; font-size: clamp(20px, 2vw, 29px); font-weight: 900; color: #5a3a1e; }
+.rh-finish-total { margin: 0 0 18px; font-size: clamp(16px, 1.5vw, 22px); font-weight: 800; color: #a1671f; }
+.rh-finish-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+.rf-btn {
+  border: none; cursor: pointer; color: #fff; font-family: inherit;
+  font-size: clamp(16px, 1.55vw, 22px); font-weight: 900;
+  padding: 12px 24px; border-radius: 999px;
+  transition: transform .07s;
+}
+.rf-again { background: linear-gradient(180deg, #ffb02e, #ff8a1f); box-shadow: 0 5px 0 #cf6600; }
+.rf-change { background: linear-gradient(180deg, #54c8ff, #2f9ae8); box-shadow: 0 5px 0 #1c74b8; }
+.rf-home { background: linear-gradient(180deg, #7ed56f, #4bb85a); box-shadow: 0 5px 0 #2f8f43; }
+.rf-btn:active { transform: translateY(4px); box-shadow: none; }
+.rh-confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
+.confetti-piece {
+  position: absolute; top: -30px; display: block;
+  animation-name: rConfettiFall; animation-timing-function: linear;
+  animation-fill-mode: both; animation-iteration-count: infinite;
+}
+
+@keyframes starPop { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
+@keyframes readyPulse { from { transform: scale(1); } to { transform: scale(1.08); } }
+@keyframes boostPop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.5) rotate(-8deg); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1.15) rotate(3deg); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -75%) scale(1) rotate(0deg); }
+}
+@keyframes bumpShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-4px); }
+}
+@keyframes rFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rCardPop { 0% { opacity: 0; transform: scale(.7) translateY(30px); } 100% { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes rMedalBounce { from { transform: translateY(0) rotate(-4deg); } to { transform: translateY(-8px) rotate(4deg); } }
+@keyframes rConfettiFall {
+  0% { transform: translateY(-30px) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(108vh) rotate(760deg); opacity: .92; }
+}
+
+@media (max-width: 900px) {
+  .rh-finish { justify-content: center; padding-right: 0; }
+  .rh-finish-card { max-width: 88vw; }
+}
+
+@media (max-height: 640px) {
+  .racer-sec-title { font-size: 15px; }
+  .step-no { width: 24px; height: 24px; font-size: 14px; }
+  .racer-go { font-size: 22px; padding: 7px 34px; }
+  .rc-desc { display: none; }
+}

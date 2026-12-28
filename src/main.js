@@ -16,6 +16,7 @@ import { mountHome } from './screens/home.js';
 import { mountSelect } from './screens/select.js';
 import { mountPaint } from './screens/paint.js';
 import { mountGallery } from './screens/gallery.js';
+import { mountRacer } from './screens/racer.js';
 
 function parseRoute() {
   const raw = (location.hash || '#/home').replace(/^#\/?/, '');
@@ -83,6 +84,7 @@ async function boot() {
       else if (route.name === 'select') mounted = await mountSelect(root, ctx);
       else if (route.name === 'paint' && route.arg) mounted = await mountPaint(root, ctx, route.arg);
       else if (route.name === 'gallery') mounted = await mountGallery(root, ctx);
+      else if (route.name === 'racer') mounted = await mountRacer(root, ctx);
       else {
         location.hash = '#/home';
         return;
