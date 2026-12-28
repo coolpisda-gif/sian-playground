@@ -1373,6 +1373,10 @@ button.rh-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(120
   transform: translateY(4px) scale(.96);
   box-shadow: 0 2px 0 rgba(60, 40, 20, .28);
 }
+/* v3.0.1: 멀티터치 운전 버튼 — 터치 스크롤·텍스트 선택·길게 누르기 메뉴 방지 */
+.rh-dir, .rh-buttons button, .adv-buttons-left button, .adv-buttons-right button {
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
 .rh-buttons.hide-dir .rh-dir {
   /* 기울이기 모드에서도 작고 반투명하게 눌러서 쓸 수 있게 */
   opacity: .4; transform: scale(.56); transform-origin: bottom center;
@@ -1409,6 +1413,15 @@ button.rh-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(120
   pointer-events: none; white-space: nowrap;
 }
 .rh-tilt-panel.show { display: flex; }
+.rh-tilt-col { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+/* v3.0.1: 기울이기 모드에서만 보이는 아주 작은 실시간 센서 디버그 줄 */
+.rh-tilt-readout {
+  font-size: 10.5px; font-weight: 800; line-height: 1.2; letter-spacing: -0.2px;
+  color: #4a5a6a; font-variant-numeric: tabular-nums; white-space: nowrap;
+  max-width: 52vw; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+.rh-tilt-readout.none { color: #b2542c; }
+.rh-tilt-readout.live { color: #1d7a3a; }
 .rh-tilt-gauge {
   position: relative; width: clamp(150px, 21vw, 250px); height: 26px; flex: none;
   border-radius: 999px; background: #eaf4ff; border: 2px solid #b8e0ff;

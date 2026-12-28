@@ -22,6 +22,8 @@ export async function mountRacer(root, ctx) {
   try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (_) { /* noop */ }
   const timers = new Set();
   let winUpHandler = null;
+  let blurHandler = null;
+  let visHandler = null;
   let finishShown = false;
   let busyStarting = false;
 
@@ -144,6 +146,8 @@ export async function mountRacer(root, ctx) {
       window.removeEventListener('pointercancel', winUpHandler);
       winUpHandler = null;
     }
+    if (blurHandler) { window.removeEventListener('blur', blurHandler); blurHandler = null; }
+    if (visHandler) { document.removeEventListener('visibilitychange', visHandler); visHandler = null; }
     if (engine) {
       const old = engine;
       engine = null;
@@ -188,9 +192,13 @@ export async function mountRacer(root, ctx) {
           </div>
           <div class="rh-tilt-hint" id="rh-tilt-hint">📱 태블릿을 기울여서 운전해요!</div>
           <div class="rh-tilt-panel" id="rh-tilt-panel" aria-hidden="true">
-            <div class="rh-tilt-gauge" id="rh-tilt-gauge" aria-label="기울기 게이지" data-source="none" data-raw="0">
-              <span class="rh-tilt-center" aria-hidden="true"></span>
-              <span class="rh-tilt-dot" id="rh-tilt-dot" aria-hidden="true"></span>
+            <div class="rh-tilt-col">
+              <div class="rh-tilt-gauge" id="rh-tilt-gauge" aria-label="기울기 게이지" data-source="none" data-raw="0">
+                <span class="rh-tilt-center" aria-hidden="true"></span>
+                <span class="rh-tilt-dot" id="rh-tilt-dot" aria-hidden="true"></span>
+              </div>
+              <!-- v3.0.1: 실시간 센서 디버그 (예: source:orient · β:0.0 γ:12.0 · angle:0 · events o:42 a:0 m:38 · steer:+0.85) -->
+              <div class="rh-tilt-readout" id="rh-tilt-readout" data-source="none" data-events="0">source:none · β:- γ:- · angle:0 · events o:0 a:0 m:0 · steer:+0.00</div>
             </div>
             <div class="rh-tilt-ctrls">
               <button class="rh-tilt-btn" id="rh-tilt-zero" type="button">⚖️ 영점</button>
@@ -237,6 +245,7 @@ export async function mountRacer(root, ctx) {
     const tiltSensorEl = root.querySelector('#rh-tilt-sensor');
     const tiltZeroBtn = root.querySelector('#rh-tilt-zero');
     const tiltInvertBtn = root.querySelector('#rh-tilt-invert');
+    const tiltReadoutEl = root.querySelector('#rh-tilt-readout');
 
     const showRhToast = (text, ms = 2000) => {
       if (!rhToastEl) return;
@@ -325,32 +334,69 @@ export async function mountRacer(root, ctx) {
         tiltGaugeEl.classList.toggle('right', x > 0.08);
         tiltGaugeEl.classList.toggle('left', x < -0.08);
         if (tiltSensorEl) tiltSensorEl.className = 'rh-tilt-sensor ' + (ts.source || 'none');
+        // v3.0.1: 실시간 센서 표시 — 스크린샷 한 장으로 원인을 진단할 수 있게 센서소스·각도·이벤트수·screenAngle 노출
+        if (tiltReadoutEl) {
+          const txt = ts.readout || '신호 없음';
+          if (tiltReadoutEl.textContent !== txt) tiltReadoutEl.textContent = txt;
+          tiltReadoutEl.dataset.source = ts.source || 'none';
+          tiltReadoutEl.dataset.events = String(ts.events || 0);
+          tiltReadoutEl.classList.toggle('live', (ts.events || 0) > 0);
+          tiltReadoutEl.classList.toggle('none', (ts.events || 0) === 0);
+        }
       }
     }, 80);
 
-    // ---- 좌/우 버튼 ----
+    // ---- 좌/우 버튼 (v3.0.1: 완전한 멀티터치 — pointerId별로 따로 관리) ----
+    // 예) ◀(pointerId 1)을 누른 채 다른 손가락으로 화면을 눌렀다 떼도(pointerId 2) ◀는 계속 눌린 상태 유지
+    const holdInputs = [];
     const bindHold = (el, side) => {
-      const down = (e) => {
-        if (e && e.cancelable) e.preventDefault();
-        el.classList.add('pressed');
-        if (engine) engine.setTouch(side, true);
-      };
-      const up = () => {
+      const activeIds = new Set();
+      const setOff = () => {
         el.classList.remove('pressed');
         if (engine) engine.setTouch(side, false);
       };
+      const down = (e) => {
+        if (e && e.cancelable) e.preventDefault();
+        const id = (e && e.pointerId != null) ? e.pointerId : 0;
+        activeIds.add(id);
+        try { if (el.setPointerCapture && e && e.pointerId != null) el.setPointerCapture(e.pointerId); } catch (_) { /* 합성 이벤트·미지원 브라우저 */ }
+        el.classList.add('pressed');
+        if (engine) engine.setTouch(side, true);
+      };
+      // 이 버튼이 잡고 있는 그 pointerId만 해제 · 마지막 손가락까지 떼어졌을 때만 정지
+      const releaseId = (id) => {
+        if (!activeIds.has(id)) return false;
+        activeIds.delete(id);
+        if (activeIds.size === 0) setOff();
+        return true;
+      };
+      const releaseAll = () => { activeIds.clear(); setOff(); };
+      const up = (e) => { releaseId((e && e.pointerId != null) ? e.pointerId : 0); };
       el.addEventListener('pointerdown', down);
       el.addEventListener('pointerup', up);
       el.addEventListener('pointercancel', up);
-      el.addEventListener('pointerleave', up);
+      // pointerleave는 해제하지 않음 (setPointerCapture로 손가락이 버튼 가장자리를 살짝 벗어나도 계속 조향)
       el.addEventListener('contextmenu', (e) => e.preventDefault());
-      return up;
+      holdInputs.push({ el, side, releaseId, releaseAll });
     };
-    const upL = bindHold(root.querySelector('#racer-left'), 'left');
-    const upR = bindHold(root.querySelector('#racer-right'), 'right');
-    winUpHandler = () => { upL(); upR(); if (engine) engine.clearTouch(); };
+    bindHold(root.querySelector('#racer-left'), 'left');
+    bindHold(root.querySelector('#racer-right'), 'right');
+
+    // 창 전체 pointerup은 "그 pointerId만" 해당 버튼 하나를 떼어 준다. 절대 전체 clearTouch() 금지!
+    winUpHandler = (e) => {
+      const id = (e && e.pointerId != null) ? e.pointerId : 0;
+      for (const h of holdInputs) h.releaseId(id);
+    };
+    const releaseAllInputs = () => {
+      for (const h of holdInputs) h.releaseAll();
+      if (engine) engine.clearTouch();
+    };
+    blurHandler = () => releaseAllInputs();
+    visHandler = () => { if (document.hidden) releaseAllInputs(); };
     window.addEventListener('pointerup', winUpHandler);
     window.addEventListener('pointercancel', winUpHandler);
+    window.addEventListener('blur', blurHandler);
+    document.addEventListener('visibilitychange', visHandler);
 
     // ---- 경적 ----
     root.querySelector('#racer-horn').addEventListener('pointerdown', () => {
@@ -434,7 +480,9 @@ export async function mountRacer(root, ctx) {
       if (!res.ok) {
         const msg = res.reason === 'denied'
           ? '기울이기를 쓰려면 동작 센서를 허락해 주세요. 터치 버튼으로 놀아요!'
-          : '이 기기에서는 기울이기를 쓸 수 없어요. Safari/Chrome 브라우저에서 열어 주세요. 터치 버튼으로 놀아요!';
+          : res.reason === 'insecure'
+            ? '기울이기는 https 주소에서만 쓸 수 있어요. 터치 버튼으로 놀아요!'
+            : '이 기기에서는 기울이기를 쓸 수 없어요. Safari/Chrome 브라우저에서 열어 주세요. 터치 버튼으로 놀아요!';
         showRhToast(msg, 3000);
         applyControlUI();
         return;

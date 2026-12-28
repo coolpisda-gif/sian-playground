@@ -1,9 +1,37 @@
 // 레이서 효과음 — Web Audio API 합성만 사용 (파일 용량 0, 완전 오프라인)
 // v2.0.1: 경적 대폭 강화(자동차별 듀얼톤 빵~빵 / 삐뽀삐뽀 / 사이렌) · 리미터 · iOS/Android 오디오 잠금 해제(unlock)
+// v3.0.1: 엔진 "부웅~" 소리를 작은 휴대폰·태블릿 스피커에서도 또렷하게 들리도록 중음역 배음·로우패스·게인 튜닝
 
 const MASTER_GAIN = 1.0;      // 기본 마스터 게인 (리미터와 함께 균형)
-const ENGINE_BASE = 0.03;     // 엔진 험은 살짝 낮춰 경적·별·부스트가 시원하게 들리도록
-const ENGINE_BOOST = 0.018;
+// ---- v3.0.1 엔진음 튜닝 값 (기존: BASE 0.03 · 주파수 62~114Hz · 로우패스 340~860Hz → 휴대폰 스피커에서 묻힘) ----
+// ENGINE_BASE: 주행 중 기본 게인(정지 0.04 → 가속하며 0.095 → 최고 속도 0.14 → 부스터 0.17)
+export const ENGINE_BASE = 0.095;
+export const ENGINE_IDLE = 0.04;      // 정지·시동 직후 작게
+export const ENGINE_MAX = 0.14;       // 최고 속도 주행
+export const ENGINE_BOOST = 0.03;     // 부스터 추가 게인 (최고 0.17)
+export const ENGINE_FREQ_LOW = 110;   // 기본 피치(배음이 살아 있는 중음역) 110→220Hz
+export const ENGINE_FREQ_HIGH = 220;
+export const ENGINE_HARM_LOW = 165;   // 2번째 오실레이터(삼각파) 165→330Hz
+export const ENGINE_HARM_HIGH = 330;
+export const ENGINE_LP_LOW = 620;     // 로우패스 620→1450Hz (부스터 시 1900Hz까지 활짝)
+export const ENGINE_LP_HIGH = 1450;
+export const ENGINE_LP_BOOST = 1900;
+
+// 속도 비율(0~1)과 부스터 여부로 엔진음의 피치·필터·게인을 계산 (테스트·디버그용으로 분리)
+export function engineStateFor(ratio = 0, boost = false) {
+  const r = Math.max(0, Math.min(1, Number(ratio) || 0));
+  const b = !!boost;
+  const rampIn = Math.min(1, r / 0.25); // 0 → 0.25 구간에서 정지음 0.04 → 주행 기본 0.095
+  const base = ENGINE_IDLE + (ENGINE_BASE - ENGINE_IDLE) * rampIn + (ENGINE_MAX - ENGINE_BASE) * r;
+  return {
+    ratio: r,
+    boost: b,
+    freq1: ENGINE_FREQ_LOW + (ENGINE_FREQ_HIGH - ENGINE_FREQ_LOW) * r,
+    freq2: ENGINE_HARM_LOW + (ENGINE_HARM_HIGH - ENGINE_HARM_LOW) * r,
+    lowpass: ENGINE_LP_LOW + (ENGINE_LP_HIGH - ENGINE_LP_LOW) * r + (b ? ENGINE_LP_BOOST - ENGINE_LP_HIGH : 0),
+    gain: base + (b ? ENGINE_BOOST : 0),
+  };
+}
 
 // 자동차별 경적 악보
 //  - dual  : 일반 자동차 — 리얼하고 통통 튀는 듀얼톤 "빵~빵~!" (440Hz + 554Hz + 2배음 살짝)
@@ -60,6 +88,7 @@ export class RacerSound {
     this._wantAudio = false;
     this.lastHorn = null;
     this.hornPeak = 0;
+    this.engineState = engineStateFor(0, false);
   }
 
   _ensure() {
@@ -140,7 +169,7 @@ export class RacerSound {
     else if (this.ctx) { this._wantAudio = true; this._kick(); }
   }
 
-  // ---- 부드러운 엔진 험 (경적보다 살짝 작게) ----
+  // ---- v3.0.1: 부드러운 "부웅~" 엔진 험 (작은 스피커에서도 또렷하게) ----
   startEngine() {
     if (this.muted) return;
     const c = this._ensure();
@@ -151,13 +180,13 @@ export class RacerSound {
       const o2 = c.createOscillator();
       const f = c.createBiquadFilter();
       const g = c.createGain();
-      o1.type = 'sawtooth';
+      o1.type = 'sawtooth';   // 톱니파 → 2·3·4배음이 로우패스 구간에 풍부하게 살아 있음
       o2.type = 'triangle';
-      o1.frequency.value = 68;
-      o2.frequency.value = 102;
+      o1.frequency.value = ENGINE_FREQ_LOW;   // 110Hz
+      o2.frequency.value = ENGINE_HARM_LOW;   // 165Hz
       f.type = 'lowpass';
-      f.frequency.value = 380;
-      f.Q.value = 1.5;
+      f.frequency.value = ENGINE_LP_LOW;      // 620Hz
+      f.Q.value = 2.4;                        // 중음역 공명으로 "부웅~"이 귀엽게 들리게
       g.gain.value = 0.0001;
       o1.connect(f);
       o2.connect(f);
@@ -165,20 +194,24 @@ export class RacerSound {
       g.connect(this.master);
       o1.start();
       o2.start();
-      g.gain.setTargetAtTime(ENGINE_BASE, c.currentTime, 0.35);
+      g.gain.setTargetAtTime(ENGINE_IDLE, c.currentTime, 0.35);
       this.engine = { o1, o2, f, g };
+      this.engineState = engineStateFor(0, false);
     } catch (_) { /* noop */ }
   }
 
-  updateEngine(ratio = 0.5, boost = false) {
-    if (!this.ctx || !this.engine) return;
+  updateEngine(ratio = 0, boost = false) {
+    const st = engineStateFor(ratio, boost);
+    this.engineState = st;
+    if (!this.ctx || !this.engine) return st;
     try {
       const t = this.ctx.currentTime;
-      this.engine.o1.frequency.setTargetAtTime(62 + ratio * 52 + (boost ? 38 : 0), t, 0.09);
-      this.engine.o2.frequency.setTargetAtTime(94 + ratio * 78 + (boost ? 55 : 0), t, 0.09);
-      this.engine.f.frequency.setTargetAtTime(340 + ratio * 280 + (boost ? 520 : 0), t, 0.1);
-      this.engine.g.gain.setTargetAtTime(this.muted ? 0 : (ENGINE_BASE + (boost ? ENGINE_BOOST : 0)), t, 0.12);
+      this.engine.o1.frequency.setTargetAtTime(st.freq1, t, 0.09);
+      this.engine.o2.frequency.setTargetAtTime(st.freq2, t, 0.09);
+      this.engine.f.frequency.setTargetAtTime(st.lowpass, t, 0.1);
+      this.engine.g.gain.setTargetAtTime(this.muted ? 0 : st.gain, t, 0.12);
     } catch (_) { /* noop */ }
+    return st;
   }
 
   stopEngine() {
@@ -355,6 +388,8 @@ export class RacerSound {
       resumes: this._resumes || 0,
       lastHorn: this.lastHorn,
       hornPeak: this.hornPeak || 0,
+      hasEngine: !!this.engine,
+      engineState: { ...(this.engineState || engineStateFor(0, false)) },
     };
   }
 

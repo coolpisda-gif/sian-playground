@@ -16,6 +16,8 @@ const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
 const TILT_DEAD_DEG = 2.0;   // 데드존 2°
 const TILT_FULL_DEG = 15.0;  // ±15°에서 최대 조향
+const TILT_MAX_STEP_DEG = 6.0;  // v3.0.1: 한 이벤트(프레임)에서 허용하는 최대 각도 변화(°) — 스파이크 클램핑
+const TILT_EMA_ALPHA = 0.35;    // v3.0.1: EMA 로우패스 계수 — 센서값 부드럽게
 const TILT_INVERT_KEY = 'sian:racer-tilt-invert';
 
 function makeDotTexture() {
@@ -68,24 +70,33 @@ export class RacerEngine {
     this.tiltRaw = 0;
     this.tiltSteer = 0;
     this.tiltDeg = 0;
-    this.tiltSource = 'none';       // 'orient' | 'motion' | 'none'
+    this.tiltSource = 'none';       // 'orient' | 'abs' | 'motion' | 'none'
     this.tiltInvert = false;
     this.tiltZeroCount = 0;
     this._tiltBase = null;
-    this._tiltBaseBy = { orient: null, motion: null };
+    this._tiltBaseBy = { orient: null, abs: null, motion: null };
     this._tiltDelta = 0;
     this._tiltEvents = 0;
     this._orientEvents = 0;
+    this._absEvents = 0;
     this._motionEvents = 0;
     this._orientAt = 0;
+    this._absAt = 0;
     this._motionAt = 0;
     this._tiltAt = 0;
     this._orientHist = [];
+    this._absHist = [];
     this._motionHist = [];
     this._lastOrientDown = null;
     this._motionSign = 1;
     this._onOrient = null;
+    this._onOrientAbs = null;
     this._onMotion = null;
+    this._lastTiltPermission = null;   // v3.0.1: iOS 권한 요청 방식(동시 호출) 기록
+    this._tiltDbg = null;              // v3.0.1: 화면에 표시할 실시간 센서 값
+    this._tiltSmooth = null;           // v3.0.1: 스파이크 클램핑된 각도 추적
+    this._tiltEma = null;              // v3.0.1: EMA 로우패스된 각도
+    this._tiltSmoothKind = null;
     try { this.tiltInvert = localStorage.getItem(TILT_INVERT_KEY) === '1'; } catch (_) { this.tiltInvert = false; }
 
     // 렌더러
@@ -267,44 +278,67 @@ export class RacerEngine {
       this.tiltSteer = 0; this.tiltRaw = 0; this.tiltDeg = 0; this.tiltSource = 'none';
       return { ok: true, mode: 'touch' };
     }
+    // v3.0.1: https(보안 컨텍스트)가 아니면 센서 권한 요청 자체가 불가
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      return { ok: false, mode: this.controlMode, reason: 'insecure' };
+    }
     const DOE = window.DeviceOrientationEvent;
     const DME = window.DeviceMotionEvent;
     if (typeof DOE === 'undefined' && typeof DME === 'undefined') {
       return { ok: false, mode: this.controlMode, reason: 'unsupported' };
     }
     // iOS 13+ 권한: 방향 센서와 움직임 센서 모두 안전하게 요청 (하나만 허락돼도 동작)
+    // v3.0.1: 두 requestPermission을 순차 await 하면 첫 번째 await에서 user gesture가 만료되어
+    // 두 번째가 거부될 수 있음 → 클릭 핸들러에서 즉시 둘을 동시에 호출하고 Promise.allSettled로 함께 기다림
     // 'denied'만 거부로 보고, 'prompt' 등은 일단 시도(3초 안에 이벤트가 없으면 터치로 복귀)
+    const needOrient = typeof DOE !== 'undefined' && typeof DOE.requestPermission === 'function';
+    const needMotion = typeof DME !== 'undefined' && typeof DME.requestPermission === 'function';
     let grantedOrient = typeof DOE !== 'undefined';
     let grantedMotion = typeof DME !== 'undefined';
-    if (typeof DOE !== 'undefined' && typeof DOE.requestPermission === 'function') {
-      try { grantedOrient = (await DOE.requestPermission()) !== 'denied'; } catch (_) { grantedOrient = false; }
-    }
-    if (typeof DME !== 'undefined' && typeof DME.requestPermission === 'function') {
-      try { grantedMotion = (await DME.requestPermission()) !== 'denied'; } catch (_) { grantedMotion = false; }
+    if (needOrient || needMotion) {
+      const t0 = performance.now();
+      const ask = (ctor) => { try { return Promise.resolve(ctor.requestPermission()); } catch (err) { return Promise.reject(err); } };
+      const oJob = needOrient ? ask(DOE) : null;   // ← 동기적으로 바로 호출 (제스처 유지)
+      const mJob = needMotion ? ask(DME) : null;
+      const settled = await Promise.allSettled([oJob, mJob].filter(Boolean));
+      let k = 0;
+      let oRes = 'n/a', mRes = 'n/a';
+      if (oJob) { const s = settled[k++]; grantedOrient = s.status === 'fulfilled' && s.value !== 'denied'; oRes = s.status + ':' + (s.status === 'fulfilled' ? s.value : (s.reason && s.reason.message) || 'error'); }
+      if (mJob) { const s = settled[k++]; grantedMotion = s.status === 'fulfilled' && s.value !== 'denied'; mRes = s.status + ':' + (s.status === 'fulfilled' ? s.value : (s.reason && s.reason.message) || 'error'); }
+      this._lastTiltPermission = { concurrent: true, needOrient, needMotion, grantedOrient, grantedMotion, orient: oRes, motion: mRes, elapsedMs: +(performance.now() - t0).toFixed(1) };
     }
     if (!grantedOrient && !grantedMotion) {
       return { ok: false, mode: this.controlMode, reason: 'denied' };
     }
     this._tiltBase = null;
-    this._tiltBaseBy = { orient: null, motion: null };
+    this._tiltBaseBy = { orient: null, abs: null, motion: null };
     this._tiltDelta = 0;
     this._tiltEvents = 0;
     this._orientEvents = 0;
+    this._absEvents = 0;
     this._motionEvents = 0;
     this._orientAt = 0;
+    this._absAt = 0;
     this._motionAt = 0;
     this._tiltAt = 0;
     this._orientHist = [];
+    this._absHist = [];
     this._motionHist = [];
     this._lastOrientDown = null;
+    this._tiltDbg = null;
+    this._tiltSmooth = null;
+    this._tiltEma = null;
+    this._tiltSmoothKind = null;
     this.tiltRaw = 0;
     this.tiltSteer = 0;
     this.tiltDeg = 0;
     this.tiltSource = 'none';
-    if (!this._onOrient) this._onOrient = (e) => this._handleOrient(e);
+    // v3.0.1: deviceorientation(상대)과 deviceorientationabsolute(절대)를 분리 등록 — 상대가 살아 있으면 절대는 무시(중복 방지)
+    if (!this._onOrient) this._onOrient = (e) => this._handleOrient(e, false);
+    if (!this._onOrientAbs) this._onOrientAbs = (e) => this._handleOrient(e, true);
     if (!this._onMotion) this._onMotion = (e) => this._handleMotion(e);
     window.addEventListener('deviceorientation', this._onOrient, true);
-    window.addEventListener('deviceorientationabsolute', this._onOrient, true);
+    window.addEventListener('deviceorientationabsolute', this._onOrientAbs, true);
     window.addEventListener('devicemotion', this._onMotion, true);
     this.controlMode = 'tilt';
     return { ok: true, mode: 'tilt', sources: { orient: grantedOrient, motion: grantedMotion } };
@@ -312,18 +346,20 @@ export class RacerEngine {
 
   _removeTilt() {
     try {
-      if (this._onOrient) {
-        window.removeEventListener('deviceorientation', this._onOrient, true);
-        window.removeEventListener('deviceorientationabsolute', this._onOrient, true);
-      }
+      if (this._onOrient) window.removeEventListener('deviceorientation', this._onOrient, true);
+      if (this._onOrientAbs) window.removeEventListener('deviceorientationabsolute', this._onOrientAbs, true);
       if (this._onMotion) window.removeEventListener('devicemotion', this._onMotion, true);
     } catch (_) { /* noop */ }
     this._tiltBase = null;
-    this._tiltBaseBy = { orient: null, motion: null };
+    this._tiltBaseBy = { orient: null, abs: null, motion: null };
     this._tiltDelta = 0;
     this._orientHist = [];
+    this._absHist = [];
     this._motionHist = [];
     this._lastOrientDown = null;
+    this._tiltSmooth = null;
+    this._tiltEma = null;
+    this._tiltSmoothKind = null;
     this.tiltRaw = 0;
     this.tiltSteer = 0;
     this.tiltDeg = 0;
@@ -342,20 +378,34 @@ export class RacerEngine {
     return mx - mn;
   }
 
-  _handleOrient(e) {
+  _handleOrient(e, isAbs = false) {
     if (this.controlMode !== 'tilt' || this.disposed || !e) return;
-    const beta = e.beta, gamma = e.gamma;
-    if (typeof beta !== 'number' || typeof gamma !== 'number' || !isFinite(beta) || !isFinite(gamma)) return;
-    const b = beta * D2R, g = gamma * D2R;
-    this._lastOrientDown = { x: Math.cos(b) * Math.sin(g), y: -Math.sin(b), z: -Math.cos(b) * Math.cos(g) };
-    const raw = this._screenRollDeg(beta, gamma, this._screenAngle());
     const now = performance.now();
-    this._orientAt = now;
-    this._orientEvents++;
+    const kind = isAbs ? 'abs' : 'orient';
+    if (isAbs) {
+      // v3.0.1: 안드로이드 크롬은 deviceorientation과 deviceorientationabsolute를 둘 다 보낸다.
+      // 상대 deviceorientation이 살아 있으면(800ms 안) 절대값 이벤트는 중복이므로 무시하고 횟수만 기록
+      this._absEvents++;
+      this._absAt = now;
+      if (this._orientEvents > 0 && now - this._orientAt < 800) return;
+    }
+    // v3.0.1: beta·gamma 둘 다 숫자여야 한다는 조건을 풀어, 한 축만 숫자인 기기에서도 동작
+    const rawBeta = e.beta, rawGamma = e.gamma;
+    const hasBeta = rawBeta !== null && rawBeta !== undefined && rawBeta !== '' && isFinite(Number(rawBeta));
+    const hasGamma = rawGamma !== null && rawGamma !== undefined && rawGamma !== '' && isFinite(Number(rawGamma));
+    if (!hasBeta && !hasGamma) return;
+    const beta = hasBeta ? Number(rawBeta) : 0;
+    const gamma = hasGamma ? Number(rawGamma) : 0;
+    const b = beta * D2R, g = gamma * D2R;
+    const ang = this._screenAngle();
+    this._lastOrientDown = { x: Math.cos(b) * Math.sin(g), y: -Math.sin(b), z: -Math.cos(b) * Math.cos(g) };
+    const raw = this._screenRollDeg(beta, gamma, ang);
+    if (isAbs) this._pushHist(this._absHist, raw);
+    else { this._orientAt = now; this._orientEvents++; this._pushHist(this._orientHist, raw); }
     this._tiltEvents++;
-    this._pushHist(this._orientHist, raw);
-    this._noteTiltSample('orient', raw);
-    if (this._orientEvents === 1) console.debug('[racer][tilt] orient 첫 이벤트', { beta, gamma, rawDeg: +raw.toFixed(2), angle: this._screenAngle() });
+    this._tiltDbg = Object.assign({}, this._tiltDbg, { kind, beta: hasBeta ? +beta.toFixed(1) : null, gamma: hasGamma ? +gamma.toFixed(1) : null, hasBeta, hasGamma, orientRaw: +raw.toFixed(1), screenAngle: ang });
+    this._noteTiltSample(kind, raw);
+    if (this._tiltEvents === 1) console.debug('[racer][tilt] orient 첫 이벤트', { kind, beta, gamma, rawDeg: +raw.toFixed(2), angle: ang });
     this._selectTiltSource(now);
   }
 
@@ -386,6 +436,7 @@ export class RacerEngine {
     this._motionEvents++;
     this._tiltEvents++;
     this._pushHist(this._motionHist, raw);
+    this._tiltDbg = Object.assign({}, this._tiltDbg, { ax: +x.toFixed(1), ay: +y.toFixed(1), az: +z.toFixed(1), motionRaw: +raw.toFixed(1), motionSign: sgn });
     this._noteTiltSample('motion', raw);
     if (this._motionEvents === 1) console.debug('[racer][tilt] motion 첫 이벤트', { x, y, z, rawDeg: +raw.toFixed(2), angle: this._screenAngle() });
     this._selectTiltSource(now);
@@ -393,32 +444,39 @@ export class RacerEngine {
 
   _selectTiltSource(now) {
     const orientAlive = this._orientEvents > 0 && now - this._orientAt < 700;
+    // 상대 deviceorientation이 살아 있으면 절대값(deviceorientationabsolute)은 후보에서 제외 (중복 방지)
+    const absAlive = !orientAlive && this._absEvents > 0 && now - this._absAt < 700;
+    const orientKind = orientAlive ? 'orient' : (absAlive ? 'abs' : null);
     const motionAlive = this._motionEvents > 0 && now - this._motionAt < 700;
-    if (!orientAlive && !motionAlive) return;
+    if (!orientKind && !motionAlive) return;
     let next = this.tiltSource;
-    if (orientAlive && !motionAlive) {
-      next = 'orient';
-    } else if (!orientAlive && motionAlive) {
+    if (orientKind && !motionAlive) {
+      next = orientKind;
+    } else if (!orientKind && motionAlive) {
       next = 'motion';
     } else {
-      const oRange = this._histRange(this._orientHist);
+      const oHist = orientKind === 'abs' ? this._absHist : this._orientHist;
+      const oRange = this._histRange(oHist);
       const mRange = this._histRange(this._motionHist);
       if (next === 'motion') {
-        if (oRange >= 1.2) next = 'orient';
-      } else if (oRange < 0.7 && mRange >= 1.5) {
-        // deviceorientation 값이 거의 변하지 않으면(고정값·잘못된 축) devicemotion으로 자동 폴백
+        // 움직임 센서로 넘어간 뒤 방향 센서가 다시 살아나면(진짜 기울기를 반영하면) 되돌아감
+        if (oRange >= 1.2 && oRange >= mRange * 0.6) next = orientKind;
+      } else if (mRange >= 1.5 && (oRange < 0.7 || mRange >= oRange * 1.8 + 0.6)) {
+        // v3.0.1: deviceorientation 값이 고정값·잘못된 축(변화 거의 없음)인데 accelerationIncludingGravity가
+        // 실제 기울기를 보여 주면(안드로이드 일부 태블릿) → 확실히 devicemotion으로 자동 폴백
         next = 'motion';
-      } else if (next === 'none') {
-        next = 'orient';
+      } else if (next === 'none' || (next !== 'motion' && next !== orientKind)) {
+        next = orientKind;   // 상대 ↔ 절대가 바뀌면 현재 살아 있는 방향 센서로
       }
     }
-    if (next === 'none') return;
-    const raw = next === 'orient'
-      ? this._orientHist[this._orientHist.length - 1]
-      : this._motionHist[this._motionHist.length - 1];
+    if (!next || next === 'none') return;
+    let raw;
+    if (next === 'motion') raw = this._motionHist[this._motionHist.length - 1];
+    else if (next === 'abs') raw = this._absHist[this._absHist.length - 1];
+    else raw = this._orientHist[this._orientHist.length - 1];
     if (raw == null) return;
     if (next !== this.tiltSource) {
-      console.debug('[racer][tilt] 센서 선택 →', next, { orientEvents: this._orientEvents, motionEvents: this._motionEvents });
+      console.debug('[racer][tilt] 센서 선택 →', next, { orientEvents: this._orientEvents, absEvents: this._absEvents, motionEvents: this._motionEvents });
       this.tiltSource = next;
     }
     this._applyRaw(next, raw, now);
@@ -426,14 +484,27 @@ export class RacerEngine {
 
   _noteTiltSample(kind, rawDeg) {
     // 센서별 영점은 그 센서의 첫 측정에만 설정 (자동 드리프트 없음 · ⚖️ 버튼으로만 초기화)
-    if (!this._tiltBaseBy) this._tiltBaseBy = { orient: null, motion: null };
+    if (!this._tiltBaseBy) this._tiltBaseBy = { orient: null, abs: null, motion: null };
     if (this._tiltBaseBy[kind] == null) this._tiltBaseBy[kind] = rawDeg;
   }
 
   _applyRaw(kind, rawDeg, now) {
     this._noteTiltSample(kind, rawDeg);
     this._tiltBase = this._tiltBaseBy[kind];
-    this._tiltDelta = rawDeg - this._tiltBaseBy[kind];
+    // v3.0.1: 센서값 급격한 튐 방지 — 한 이벤트에서 최대 TILT_MAX_STEP_DEG°만 따라가고(클램핑)
+    //         + EMA 로우패스로 부드럽게. 센서가 바뀌거나 이벤트가 잠깐 끊겼다 돌아오면 영점에서 새로 시작.
+    if (now && this._tiltAt && (now - this._tiltAt > 450)) this._tiltSmoothKind = null;
+    if (this._tiltSmoothKind !== kind || this._tiltSmooth == null || this._tiltEma == null) {
+      this._tiltSmoothKind = kind;
+      this._tiltSmooth = this._tiltBase;
+      this._tiltEma = this._tiltBase;
+    }
+    let step = rawDeg - this._tiltSmooth;
+    if (step > TILT_MAX_STEP_DEG) step = TILT_MAX_STEP_DEG;
+    else if (step < -TILT_MAX_STEP_DEG) step = -TILT_MAX_STEP_DEG;
+    this._tiltSmooth += step;
+    this._tiltEma += (this._tiltSmooth - this._tiltEma) * TILT_EMA_ALPHA;
+    this._tiltDelta = this._tiltEma - this._tiltBase;
     this._setSteerFromDelta();
     this._tiltAt = now || performance.now();
   }
@@ -449,9 +520,12 @@ export class RacerEngine {
 
   // ⚖️ 영점: 지금 자세를 가운데(0)로
   resetTiltZero() {
-    this._tiltBaseBy = { orient: null, motion: null };
+    this._tiltBaseBy = { orient: null, abs: null, motion: null };
     this._tiltBase = null;
     this._tiltDelta = 0;
+    this._tiltSmooth = null;
+    this._tiltEma = null;
+    this._tiltSmoothKind = null;
     this.tiltDeg = 0;
     this.tiltRaw = 0;
     this.tiltSteer = 0;
@@ -467,21 +541,51 @@ export class RacerEngine {
     return this.tiltInvert;
   }
 
+  // v3.0.1: 기울이기 모드 게이지 아래에 아주 작게 보여 주는 실시간 디버그 (스크린샷 한 장으로 원인 진단)
+  // 예) source:orient · β:0.0 γ:12.0 · angle:0 · events o:42 a:0 m:38 · steer:+0.85
+  //     → 센서소스(orient/abs/motion/none) · 원본 beta/gamma · screenAngle · 이벤트수 · 최종 조향값(tiltRaw→tiltSteer)
+  tiltReadoutText() {
+    const d = this._tiltDbg || {};
+    const f = (v) => (v === null || v === undefined || !isFinite(Number(v))) ? '-' : Number(v).toFixed(1);
+    const oN = this._orientEvents || 0, aN = this._absEvents || 0, mN = this._motionEvents || 0;
+    const src = this.tiltSource || 'none';
+    const hasO = (oN + aN) > 0;
+    const steer = Number(this.tiltSteer) || 0;
+    let s = `source:${src} · β:${hasO ? f(d.beta) : '-'} γ:${hasO ? f(d.gamma) : '-'} · angle:${this._screenAngle()} · events o:${oN} a:${aN} m:${mN} · steer:${(steer >= 0 ? '+' : '') + steer.toFixed(2)}`;
+    if (src === 'motion' && mN) s += ` · acc ${f(d.ax)} ${f(d.ay)} ${f(d.az)}`;
+    return s;
+  }
+
   getTiltState() {
+    const d = this._tiltDbg || {};
     return {
       mode: this.controlMode,
       source: this.tiltSource,
       rawDeg: +Number(this.tiltDeg || 0).toFixed(2),
       base: this._tiltBase == null ? null : +Number(this._tiltBase).toFixed(2),
       tiltRaw: +Number(this.tiltRaw || 0).toFixed(3),
+      steer: +Number(this.tiltSteer || 0).toFixed(3),
+      steerInput: this.controlMode === 'tilt' ? +Number(this._inputSteer() || 0).toFixed(3) : 0,
+      ema: this._tiltEma == null ? null : +Number(this._tiltEma).toFixed(2),
+      smooth: this._tiltSmooth == null ? null : +Number(this._tiltSmooth).toFixed(2),
+      deadZone: TILT_DEAD_DEG, fullDeg: TILT_FULL_DEG, maxStep: TILT_MAX_STEP_DEG, emaAlpha: TILT_EMA_ALPHA,
       invert: !!this.tiltInvert,
       events: this._tiltEvents,
       orientEvents: this._orientEvents,
+      absEvents: this._absEvents,
       motionEvents: this._motionEvents,
       orientRange: +Number(this._histRange(this._orientHist)).toFixed(2),
+      absRange: +Number(this._histRange(this._absHist)).toFixed(2),
       motionRange: +Number(this._histRange(this._motionHist)).toFixed(2),
       screenAngle: this._screenAngle(),
       zeroCount: this.tiltZeroCount || 0,
+      secureContext: (typeof window !== 'undefined') ? window.isSecureContext !== false : true,
+      msSinceEvent: (this._orientAt || this._absAt || this._motionAt) ? Math.round(performance.now() - Math.max(this._orientAt || 0, this._absAt || 0, this._motionAt || 0)) : -1,
+      beta: d.beta == null ? null : d.beta, gamma: d.gamma == null ? null : d.gamma,
+      ax: d.ax == null ? null : d.ax, ay: d.ay == null ? null : d.ay, az: d.az == null ? null : d.az,
+      orientRaw: d.orientRaw == null ? null : d.orientRaw, motionRaw: d.motionRaw == null ? null : d.motionRaw,
+      permission: this._lastTiltPermission,
+      readout: this.tiltReadoutText(),
     };
   }
 
@@ -662,7 +766,8 @@ export class RacerEngine {
     }
 
     this._updateBurst(dt);
-    this.sound.updateEngine(Math.min(1, this.speed / (BASE_SPEED * BOOST_MULT)), isBoost);
+    // v3.0.1: 속도 비율(0~1)과 부스터 여부로 엔진 "부웅~" 실시간 갱신 (멈추면 작아지고 빨라지면 커짐)
+    this.sound.updateEngine(Math.min(1, this.speed / BASE_SPEED), isBoost);
   }
 
   _updateFinish(dt) {
@@ -876,6 +981,7 @@ export class RacerEngine {
       disposed: this.disposed,
       readyT: this.readyT,
       finishT: this.finishT,
+      engineAudio: this.sound ? { hasEngine: !!this.sound.engine, ctxState: this.sound.ctx ? this.sound.ctx.state : 'none', ...(this.sound.engineState || {}) } : null,
       drawCalls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,
       geometries: this.renderer.info.memory.geometries,

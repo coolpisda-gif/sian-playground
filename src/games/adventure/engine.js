@@ -293,6 +293,8 @@ export class AdventureEngine {
   setDrive(which, down) {
     if (which === 'forward' || which === 'backward' || which === 'left' || which === 'right') {
       this.input[which] = !!down;
+      // v3.0.1: 첫 버튼 터치(사용자 제스처)에서 엔진 "부웅~" 소리를 확실히 시작
+      if (down && !this.muted) { try { this.sound.startEngine(); } catch (_) { /* noop */ } }
     }
   }
   clearInput() {
@@ -316,7 +318,12 @@ export class AdventureEngine {
   }
 
   unlockAudio() {
-    try { return this.sound.unlock(); } catch (_) { return false; }
+    try {
+      const ok = this.sound.unlock();
+      // v3.0.1: 제스처 안에서 오디오 잠금을 풀면서 엔진 사운드도 (꺼져 있으면) 시작
+      if (!this.muted) this.sound.startEngine();
+      return ok;
+    } catch (_) { return false; }
   }
 
   setCameraMode(mode) {
@@ -1112,6 +1119,7 @@ export class AdventureEngine {
       voiceCount: this.voiceCount,
       voicePlaying: !!(this.voiceAudio && this.voiceAudio.src && !this.voiceAudio.paused && !this.muted),
       muted: this.muted,
+      engineAudio: this.sound ? { hasEngine: !!this.sound.engine, ctxState: this.sound.ctx ? this.sound.ctx.state : 'none', ...(this.sound.engineState || {}) } : null,
       cameraMode: this.cameraMode,
       drawCalls: this.renderer ? this.renderer.info.render.calls : 0,
       triangles: this.renderer ? this.renderer.info.render.triangles : 0,

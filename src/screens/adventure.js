@@ -109,6 +109,8 @@ export async function mountAdventure(root, ctx) {
   let engine = null;
   let hudTimer = null;
   let winUpHandler = null;
+  let winBlurHandler = null;
+  let visHandler = null;
 
   const showToast = (text, ms = 2000) => {
     toastEl.textContent = text;
@@ -179,33 +181,60 @@ export async function mountAdventure(root, ctx) {
     starCountEl.textContent = String(engine.getState().starsCollected);
     applyMuteUI();
 
-    // ---- 누르고 있는 동안 움직이는 큰 버튼 4개 ----
+    // ---- 누르고 있는 동안 움직이는 큰 버튼 4개 (v3.0.1: 완전한 멀티터치 — pointerId별로 따로 관리) ----
+    // 예) 오른손 ▲(pointerId 1)을 누른 채 왼손 ◀(pointerId 2)을 눌렀다 떼도 ▲는 계속 눌린 상태 유지!
+    const holdInputs = [];
     const bindHold = (el, which) => {
-      const down = (e) => {
-        if (e && e.cancelable) e.preventDefault();
-        el.classList.add('pressed');
-        if (engine) { engine.unlockAudio(); engine.setDrive(which, true); }
-      };
-      const up = () => {
+      const activeIds = new Set();
+      const setOff = () => {
         el.classList.remove('pressed');
         if (engine) engine.setDrive(which, false);
       };
+      const down = (e) => {
+        if (e && e.cancelable) e.preventDefault();
+        const id = (e && e.pointerId != null) ? e.pointerId : 0;
+        activeIds.add(id);
+        // 손가락이 버튼 위를 살짝 벗어나도 계속 운전되도록 포인터를 이 버튼에 붙잡아 둠(실패해도 무시)
+        try { if (el.setPointerCapture && e && e.pointerId != null) el.setPointerCapture(e.pointerId); } catch (_) { /* 합성 이벤트·미지원 브라우저 */ }
+        el.classList.add('pressed');
+        if (engine) { engine.unlockAudio(); engine.setDrive(which, true); }
+      };
+      // 이 버튼이 잡고 있는 그 pointerId만 해제 · 마지막 손가락까지 떼어졌을 때만 정지
+      const releaseId = (id) => {
+        if (!activeIds.has(id)) return false;
+        activeIds.delete(id);
+        if (activeIds.size === 0) setOff();
+        return true;
+      };
+      const releaseAll = () => { activeIds.clear(); setOff(); };
+      const up = (e) => { releaseId((e && e.pointerId != null) ? e.pointerId : 0); };
       el.addEventListener('pointerdown', down);
       el.addEventListener('pointerup', up);
       el.addEventListener('pointercancel', up);
-      el.addEventListener('pointerleave', up);
+      // pointerleave는 해제하지 않음 (setPointerCapture로 손가락이 버튼 가장자리를 살짝 벗어나도 계속 주행)
       el.addEventListener('contextmenu', (e) => e.preventDefault());
-      return up;
+      holdInputs.push({ el, which, releaseId, releaseAll });
     };
-    const ups = [
-      bindHold($('#adv-left'), 'left'),
-      bindHold($('#adv-right'), 'right'),
-      bindHold($('#adv-forward'), 'forward'),
-      bindHold($('#adv-backward'), 'backward'),
-    ];
-    winUpHandler = () => { ups.forEach((up) => up()); if (engine) engine.clearInput(); };
+    bindHold($('#adv-left'), 'left');
+    bindHold($('#adv-right'), 'right');
+    bindHold($('#adv-forward'), 'forward');
+    bindHold($('#adv-backward'), 'backward');
+
+    // 창 전체 pointerup은 "그 pointerId만" 해당 버튼 하나를 떼어 준다. 절대 전체 clearInput() 금지!
+    winUpHandler = (e) => {
+      const id = (e && e.pointerId != null) ? e.pointerId : 0;
+      for (const h of holdInputs) h.releaseId(id);
+    };
+    const releaseAllInputs = () => {
+      for (const h of holdInputs) h.releaseAll();
+      if (engine) engine.clearInput();
+    };
+    winBlurHandler = () => releaseAllInputs();
+    visHandler = () => { if (document.hidden) releaseAllInputs(); };
     window.addEventListener('pointerup', winUpHandler);
     window.addEventListener('pointercancel', winUpHandler);
+    window.addEventListener('blur', winBlurHandler);
+    document.addEventListener('visibilitychange', visHandler);
 
     // ---- 경적 ----
     const hornBtn = $('#adv-horn');
@@ -271,6 +300,8 @@ export async function mountAdventure(root, ctx) {
       window.removeEventListener('pointercancel', winUpHandler);
       winUpHandler = null;
     }
+    if (winBlurHandler) { window.removeEventListener('blur', winBlurHandler); winBlurHandler = null; }
+    if (visHandler) { document.removeEventListener('visibilitychange', visHandler); visHandler = null; }
     if (engine) {
       const old = engine;
       engine = null;
