@@ -1342,6 +1342,17 @@ button.rh-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(120
 .rh-boost.show { animation: boostPop .95s ease-out; }
 .rh-jump.show { animation: boostPop .85s ease-out; }
 
+/* v2.0.1: 경적 "빵빵! 📣" 팝업 + 차가 콩 튀는 느낌 */
+.rh-horn-pop {
+  position: absolute; left: 50%; bottom: 114px; z-index: 7;
+  transform: translate(-50%, 8px) scale(.5); transform-origin: center bottom;
+  font-size: clamp(30px, 3.4vw, 46px); font-weight: 900; color: #fff;
+  letter-spacing: -1px; opacity: 0; pointer-events: none; white-space: nowrap;
+  text-shadow: 0 4px 0 #e07a00, 0 0 20px rgba(255, 190, 60, .9);
+}
+.rh-horn-pop.show { animation: hornPop .68s cubic-bezier(.2, 1.5, .4, 1) both; }
+.racer-stage.honk .racer-canvas { filter: saturate(1.08) brightness(1.03); }
+
 .rh-buttons { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .rh-dir {
   pointer-events: auto; position: absolute; bottom: 18px;
@@ -1362,7 +1373,11 @@ button.rh-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(120
   transform: translateY(4px) scale(.96);
   box-shadow: 0 2px 0 rgba(60, 40, 20, .28);
 }
-.rh-buttons.hide-dir .rh-dir { display: none; }
+.rh-buttons.hide-dir .rh-dir {
+  /* 기울이기 모드에서도 작고 반투명하게 눌러서 쓸 수 있게 */
+  opacity: .4; transform: scale(.56); transform-origin: bottom center;
+}
+.rh-buttons.hide-dir .rh-dir.pressed { transform: scale(.52) translateY(3px); opacity: .75; }
 .rh-horn {
   pointer-events: auto; position: absolute; bottom: 30px; left: 50%;
   transform: translateX(-50%);
@@ -1377,12 +1392,57 @@ button.rh-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(120
 .rh-horn:active { transform: translateX(-50%) translateY(3px); box-shadow: 0 2px 0 rgba(180, 100, 0, .5); }
 
 .rh-tilt-hint {
-  position: absolute; bottom: 126px; left: 50%; transform: translateX(-50%); z-index: 6;
+  position: absolute; bottom: 200px; left: 50%; transform: translateX(-50%); z-index: 6;
   display: none; padding: 10px 24px; border-radius: 999px;
   background: rgba(40, 30, 30, .55); color: #fff;
   font-size: 18px; font-weight: 800; white-space: nowrap; pointer-events: none;
 }
 .rh-tilt-hint.show { display: block; }
+
+/* v2.0.1: 기울이기 실시간 게이지 + ⚖️ 영점 · ↔ 반전 */
+.rh-tilt-panel {
+  position: absolute; top: 108px; left: 50%; transform: translateX(-50%);
+  z-index: 6; display: none; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: 999px;
+  background: rgba(255, 250, 240, .88); border: 2px solid rgba(255, 255, 255, .9);
+  box-shadow: 0 3px 0 rgba(120, 80, 30, .22), 0 4px 14px rgba(0, 0, 0, .14);
+  pointer-events: none; white-space: nowrap;
+}
+.rh-tilt-panel.show { display: flex; }
+.rh-tilt-gauge {
+  position: relative; width: clamp(150px, 21vw, 250px); height: 26px; flex: none;
+  border-radius: 999px; background: #eaf4ff; border: 2px solid #b8e0ff;
+  box-shadow: inset 0 2px 4px rgba(40, 90, 140, .16);
+}
+.rh-tilt-center {
+  position: absolute; left: 50%; top: 50%; width: 3px; height: 16px;
+  transform: translate(-50%, -50%); border-radius: 2px; background: #9cc4e4;
+}
+.rh-tilt-dot {
+  position: absolute; top: 50%; left: 50%; width: 18px; height: 18px;
+  transform: translate(-50%, -50%); border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe98a, #ff8a1f);
+  border: 2px solid #fff; box-shadow: 0 2px 5px rgba(140, 70, 0, .35);
+  transition: left .07s linear, background .12s;
+}
+.rh-tilt-gauge.left .rh-tilt-dot { background: radial-gradient(circle at 35% 30%, #a8e6ff, #2f9ae8); }
+.rh-tilt-gauge.right .rh-tilt-dot { background: radial-gradient(circle at 35% 30%, #ffd08a, #ff6b3d); }
+.rh-tilt-ctrls { display: flex; align-items: center; gap: 6px; }
+.rh-tilt-btn {
+  pointer-events: auto; cursor: pointer; font-family: inherit;
+  height: 36px; padding: 0 12px; border-radius: 999px;
+  border: 2px solid #ffd48a; background: #fff7e6; color: #7a4a14;
+  font-size: 14px; font-weight: 900;
+  box-shadow: 0 2px 0 rgba(190, 120, 30, .35);
+}
+.rh-tilt-btn:active { transform: translateY(2px); box-shadow: none; }
+.rh-tilt-btn.on { background: #d8f0ff; border-color: #74c4f2; color: #14608f; }
+.rh-tilt-sensor {
+  width: 10px; height: 10px; border-radius: 50%; flex: none;
+  background: #cfd6dd; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .7);
+}
+.rh-tilt-sensor.orient { background: #4bb85a; }
+.rh-tilt-sensor.motion { background: #ff9d2e; }
 
 .racer-stage.boost .racer-canvas { filter: saturate(1.18) brightness(1.04); }
 .racer-stage.boost::after {
@@ -1395,6 +1455,8 @@ button.rh-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(120
 .racer-stage.finished .rh-course-tag,
 .racer-stage.finished .rh-ready,
 .racer-stage.finished .rh-tilt-hint,
+.racer-stage.finished .rh-tilt-panel,
+.racer-stage.finished .rh-horn-pop,
 .racer-stage.finished .rh-toast {
   opacity: 0; pointer-events: none; transition: opacity .3s;
 }
@@ -1447,6 +1509,13 @@ button.rh-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(120
 
 @keyframes starPop { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
 @keyframes readyPulse { from { transform: scale(1); } to { transform: scale(1.08); } }
+@keyframes hornPop {
+  0% { opacity: 0; transform: translate(-50%, 14px) scale(.5) rotate(-6deg); }
+  22% { opacity: 1; transform: translate(-50%, -6px) scale(1.16) rotate(3deg); }
+  45% { transform: translate(-50%, -12px) scale(1) rotate(-2deg); }
+  78% { opacity: 1; transform: translate(-50%, -18px) scale(1.04) rotate(1deg); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(.94) rotate(0deg); }
+}
 @keyframes boostPop {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(.5) rotate(-8deg); }
   25% { opacity: 1; transform: translate(-50%, -50%) scale(1.15) rotate(3deg); }

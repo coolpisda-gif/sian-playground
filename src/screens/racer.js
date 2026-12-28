@@ -180,12 +180,24 @@ export async function mountRacer(root, ctx) {
           <div class="rh-toast" id="rh-toast" role="status"></div>
           <div class="rh-boost" id="rh-boost" aria-hidden="true">슝~! 💨</div>
           <div class="rh-jump" id="rh-jump" aria-hidden="true">점프! 🦘</div>
+          <div class="rh-horn-pop" id="rh-horn-pop" aria-hidden="true">빵빵! 📣</div>
           <div class="rh-buttons" id="rh-buttons">
             <button class="rh-dir rh-left" id="racer-left" type="button" aria-label="왼쪽으로 가기"><span aria-hidden="true">◀</span></button>
             <button class="rh-horn" id="racer-horn" type="button" aria-label="빵빵 경적"><span aria-hidden="true">📯</span><b>빵빵!</b></button>
             <button class="rh-dir rh-right" id="racer-right" type="button" aria-label="오른쪽으로 가기"><span aria-hidden="true">▶</span></button>
           </div>
           <div class="rh-tilt-hint" id="rh-tilt-hint">📱 태블릿을 기울여서 운전해요!</div>
+          <div class="rh-tilt-panel" id="rh-tilt-panel" aria-hidden="true">
+            <div class="rh-tilt-gauge" id="rh-tilt-gauge" aria-label="기울기 게이지" data-source="none" data-raw="0">
+              <span class="rh-tilt-center" aria-hidden="true"></span>
+              <span class="rh-tilt-dot" id="rh-tilt-dot" aria-hidden="true"></span>
+            </div>
+            <div class="rh-tilt-ctrls">
+              <button class="rh-tilt-btn" id="rh-tilt-zero" type="button">⚖️ 영점</button>
+              <button class="rh-tilt-btn" id="rh-tilt-invert" type="button" aria-pressed="false">↔ 반전</button>
+              <span class="rh-tilt-sensor none" id="rh-tilt-sensor" aria-hidden="true" title="센서"></span>
+            </div>
+          </div>
           <div class="rh-finish" id="rh-finish" aria-live="polite">
             <div class="rh-confetti" id="rh-confetti" aria-hidden="true"></div>
             <div class="rh-finish-card">
@@ -218,6 +230,13 @@ export async function mountRacer(root, ctx) {
     const controlBtn = root.querySelector('#rh-control');
     const buttonsEl = root.querySelector('#rh-buttons');
     const tiltHintEl = root.querySelector('#rh-tilt-hint');
+    const hornPopEl = root.querySelector('#rh-horn-pop');
+    const tiltPanelEl = root.querySelector('#rh-tilt-panel');
+    const tiltGaugeEl = root.querySelector('#rh-tilt-gauge');
+    const tiltDotEl = root.querySelector('#rh-tilt-dot');
+    const tiltSensorEl = root.querySelector('#rh-tilt-sensor');
+    const tiltZeroBtn = root.querySelector('#rh-tilt-zero');
+    const tiltInvertBtn = root.querySelector('#rh-tilt-invert');
 
     const showRhToast = (text, ms = 2000) => {
       if (!rhToastEl) return;
@@ -260,12 +279,27 @@ export async function mountRacer(root, ctx) {
             void stage.offsetWidth;
             stage.classList.add('bump');
             later(() => stage.classList.remove('bump'), 420);
+          } else if (type === 'horn') {
+            // 통통 튀는 시각 피드백 "빵빵! 📣" 팝업
+            if (hornPopEl) {
+              hornPopEl.classList.remove('show');
+              void hornPopEl.offsetWidth;
+              hornPopEl.classList.add('show');
+              hornPopEl.textContent = '빵빵! 📣';
+              later(() => hornPopEl.classList.remove('show'), 680);
+            }
+            stage.classList.remove('honk');
+            void stage.offsetWidth;
+            stage.classList.add('honk');
+            later(() => stage.classList.remove('honk'), 360);
           } else if (type === 'finish') {
             later(() => showFinish(data.stars), 700);
           }
         },
       });
       if (muted) engine.setMuted(true);
+      // '출발!' 클릭 제스처 안에서 오디오 잠금 해제 (iOS/Android)
+      try { engine.unlockAudio(); } catch (_) { /* noop */ }
     } catch (err) {
       console.error('[racer] 3D 화면을 열지 못했어요', err);
       toast('3D 자동차 화면을 열지 못했어요. 홈으로 돌아가 다시 해 볼게요.', 2600);
@@ -282,6 +316,16 @@ export async function mountRacer(root, ctx) {
       carMarker.style.left = pct.toFixed(1) + '%';
       progressEl.setAttribute('aria-valuenow', String(Math.round(pct)));
       if (starCountEl.textContent !== String(st.stars)) starCountEl.textContent = String(st.stars);
+      if (engine.controlMode === 'tilt' && tiltDotEl && tiltGaugeEl) {
+        const ts = engine.getTiltState();
+        const x = Math.max(-1, Math.min(1, ts.tiltRaw));
+        tiltDotEl.style.left = (50 + x * 42).toFixed(1) + '%';
+        tiltGaugeEl.dataset.source = ts.source || 'none';
+        tiltGaugeEl.dataset.raw = ts.rawDeg.toFixed(1);
+        tiltGaugeEl.classList.toggle('right', x > 0.08);
+        tiltGaugeEl.classList.toggle('left', x < -0.08);
+        if (tiltSensorEl) tiltSensorEl.className = 'rh-tilt-sensor ' + (ts.source || 'none');
+      }
     }, 80);
 
     // ---- 좌/우 버튼 ----
@@ -309,9 +353,12 @@ export async function mountRacer(root, ctx) {
     window.addEventListener('pointercancel', winUpHandler);
 
     // ---- 경적 ----
+    root.querySelector('#racer-horn').addEventListener('pointerdown', () => {
+      if (engine) engine.unlockAudio();
+    });
     root.querySelector('#racer-horn').addEventListener('click', (e) => {
       e.preventDefault();
-      if (engine) engine.horn();
+      if (engine) { engine.unlockAudio(); engine.horn(); }
     });
 
     // ---- 음소거 ----
@@ -337,18 +384,43 @@ export async function mountRacer(root, ctx) {
         controlBtn.textContent = '📱 기울이기';
         controlBtn.classList.add('tilt');
         buttonsEl.classList.add('hide-dir');
+        tiltHintEl.textContent = '📱 좌우로 기울여 운전해요! 안 되면 ⚖️ 영점 · ↔ 반전';
         tiltHintEl.classList.add('show');
+        tiltPanelEl.classList.add('show');
+        tiltPanelEl.setAttribute('aria-hidden', 'false');
+        if (engine) {
+          tiltInvertBtn.classList.toggle('on', !!engine.tiltInvert);
+          tiltInvertBtn.setAttribute('aria-pressed', String(!!engine.tiltInvert));
+        }
       } else {
         controlBtn.textContent = '👆 터치';
         controlBtn.classList.remove('tilt');
         buttonsEl.classList.remove('hide-dir');
         tiltHintEl.classList.remove('show');
+        tiltPanelEl.classList.remove('show');
+        tiltPanelEl.setAttribute('aria-hidden', 'true');
       }
     };
+    tiltZeroBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!engine) return;
+      engine.resetTiltZero();
+      if (tiltDotEl) tiltDotEl.style.left = '50%';
+      showRhToast('지금 자세를 가운데로 맞췄어요 ⚖️', 1400);
+    });
+    tiltInvertBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!engine) return;
+      const v = engine.setTiltInvert(!engine.tiltInvert);
+      tiltInvertBtn.classList.toggle('on', v);
+      tiltInvertBtn.setAttribute('aria-pressed', String(v));
+      showRhToast(v ? '좌우 방향을 바꿨어요 ↔' : '좌우 방향을 원래대로 돌렸어요 ↔', 1400);
+    });
     controlBtn.addEventListener('click', async () => {
       if (!engine || controlBtn.disabled) return;
       const next = engine.controlMode === 'touch' ? 'tilt' : 'touch';
       if (next === 'touch') {
+        if (tiltCheckTimer) { clearTimeout(tiltCheckTimer); timers.delete(tiltCheckTimer); tiltCheckTimer = null; }
         await engine.setControlMode('touch');
         applyControlUI();
         showRhToast('터치 버튼으로 운전해요 👆', 1400);
@@ -362,14 +434,14 @@ export async function mountRacer(root, ctx) {
       if (!res.ok) {
         const msg = res.reason === 'denied'
           ? '기울이기를 쓰려면 동작 센서를 허락해 주세요. 터치 버튼으로 놀아요!'
-          : '이 기기에서는 기울이기를 쓸 수 없어요. 터치 버튼으로 놀아요!';
-        showRhToast(msg, 2400);
+          : '이 기기에서는 기울이기를 쓸 수 없어요. Safari/Chrome 브라우저에서 열어 주세요. 터치 버튼으로 놀아요!';
+        showRhToast(msg, 3000);
         applyControlUI();
         return;
       }
       applyControlUI();
-      showRhToast('태블릿을 양손으로 들고 기울여서 운전해요! 📱', 2000);
-      // 이 기기에서 센서 이벤트가 전혀 오지 않으면 친절히 터치로 되돌림
+      showRhToast('태블릿을 양손으로 들고 좌우로 기울여 운전해요! 📱', 2000);
+      // 이 기기에서 센서 이벤트가 전혀 오지 않으면 친절히 터치로 되돌림 (3초까지 기다림)
       if (tiltCheckTimer) { clearTimeout(tiltCheckTimer); timers.delete(tiltCheckTimer); }
       tiltCheckTimer = later(async () => {
         tiltCheckTimer = null;
@@ -378,9 +450,13 @@ export async function mountRacer(root, ctx) {
           try { await engine.setControlMode('touch'); } catch (_) { /* noop */ }
           if (!engine) return;
           applyControlUI();
-          showRhToast('이 기기에서는 기울이기를 쓸 수 없어요. 터치 버튼으로 놀아요!', 2600);
+          showRhToast('기울기 센서가 반응하지 않아요. Safari/Chrome 브라우저에서 열어 주세요. 터치 버튼으로 놀아요!', 3200);
+        } else {
+          const ts = engine.getTiltState();
+          if (ts.source === 'motion') showRhToast('움직임 센서로 기울이기를 켰어요! 📱', 1500);
+          else if (Math.max(ts.orientRange || 0, ts.motionRange || 0) < 0.8) showRhToast('좌우로 기울여 보세요! 반응이 없으면 ↔ 반전 · ⚖️ 영점을 눌러 보세요 📱', 2600);
         }
-      }, 1800);
+      }, 3000);
     });
 
     // ---- 그만하기 ----
