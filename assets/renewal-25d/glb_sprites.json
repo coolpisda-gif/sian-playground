@@ -1,0 +1,50 @@
+{
+ "models": {
+  "brachio": {
+   "files": [
+    "glb_brachio_0.webp",
+    "glb_brachio_1.webp",
+    "glb_brachio_2.webp",
+    "glb_brachio_3.webp",
+    "glb_brachio_4.webp",
+    "glb_brachio_5.webp",
+    "glb_brachio_6.webp",
+    "glb_brachio_7.webp"
+   ],
+   "w": 452,
+   "h": 409,
+   "anchorX": 226.0,
+   "anchorY": 342.8,
+   "yawStart": 0,
+   "yawStep": 45,
+   "clips": [],
+   "bytes": 67318,
+   "glb": "/assets/models/user_brachiosaurus.glb",
+   "mode": "multi-angle GLB transparent sprite cache (Three.js GLTFLoader)"
+  },
+  "trike": {
+   "files": [
+    "glb_trike_0.webp",
+    "glb_trike_1.webp",
+    "glb_trike_2.webp",
+    "glb_trike_3.webp",
+    "glb_trike_4.webp",
+    "glb_trike_5.webp",
+    "glb_trike_6.webp",
+    "glb_trike_7.webp"
+   ],
+   "w": 431,
+   "h": 444,
+   "anchorX": 215.0,
+   "anchorY": 348.4,
+   "yawStart": 0,
+   "yawStep": 45,
+   "clips": [],
+   "bytes": 104806,
+   "glb": "/assets/models/user_triceratops.glb",
+   "mode": "multi-angle GLB transparent sprite cache (Three.js GLTFLoader)"
+  }
+ },
+ "angles": 8,
+ "angleStep": 45
+}

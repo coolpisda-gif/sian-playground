@@ -18,6 +18,7 @@ import { mountPaint } from './screens/paint.js';
 import { mountGallery } from './screens/gallery.js';
 import { mountRacer } from './screens/racer.js';
 import { mountAdventure } from './screens/adventure.js';
+import { mountAdventureV4 } from './screens/adventure-v4.js'; // v4 2.5D 리뉴얼 테스트 경로(#/adventure-v4-25d) 전용
 
 function parseRoute() {
   const raw = (location.hash || '#/home').replace(/^#\/?/, '');
@@ -87,6 +88,7 @@ async function boot() {
       else if (route.name === 'gallery') mounted = await mountGallery(root, ctx);
       else if (route.name === 'racer') mounted = await mountRacer(root, ctx);
       else if (route.name === 'adventure') mounted = await mountAdventure(root, ctx);
+      else if (route.name === 'adventure-v4-25d') mounted = await mountAdventureV4(root, ctx); // v4 별도 테스트 경로
       else {
         location.hash = '#/home';
         return;
