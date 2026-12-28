@@ -257,36 +257,77 @@ img { -webkit-user-drag: none; }
 }
 .home-foot .dot { opacity: .5; }
 
-/* ---------- 공룡 고르기 ---------- */
-.dino-grid {
+/* ---------- 공룡 고르기 (v1.2: 카테고리 필터 + 30종 스크롤 그리드) ---------- */
+.cat-bar {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 0 2px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cat-bar::-webkit-scrollbar { display: none; }
+.cat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 16px;
+  border-radius: 999px;
+  background: #fff;
+  border: 3px solid #ecd9b8;
+  box-shadow: 0 3px 0 #d9c39e;
+  font-weight: 800;
+  font-size: clamp(14px, 1.3vw, 18px);
+  color: #7a5a3a;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+}
+.cat-btn .cat-emoji { font-size: 1.1em; }
+.cat-btn .cat-count { font-size: .82em; color: #b08d62; font-weight: 800; }
+.cat-btn.active { background: #ff9500; border-color: #e07f00; color: #fff; box-shadow: 0 3px 0 #c97400; }
+.cat-btn.active .cat-count { color: #fff3d6; }
+.cat-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #d9c39e; }
+
+.dino-scroll, .gallery-scroll {
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 2px 4px 14px;
+  scrollbar-width: thin;
+}
+.dino-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: clamp(8px, 1vw, 16px);
-  padding: 4px 2px 8px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(8px, 0.9vw, 14px);
+  align-items: start;
 }
 .dino-card {
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  min-width: 0;
   padding: 0;
   background: #fff;
   border: 4px solid #ffd48a;
-  border-radius: 26px;
+  border-radius: 24px;
   overflow: hidden;
-  box-shadow: 0 6px 0 rgba(160, 110, 50, .22);
+  box-shadow: 0 5px 0 rgba(160, 110, 50, .22);
   cursor: pointer;
   transition: transform .12s ease;
   text-align: left;
 }
+.dino-card[hidden] { display: none; }
 .dino-card:hover { transform: translateY(-3px); }
 .dino-card:active { transform: translateY(3px) scale(.99); }
 .dino-card.is-done { border-color: #7ed957; }
 .dino-thumb {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  flex: none;
+  aspect-ratio: 1 / 1;
   overflow: hidden;
   background: #fbf1e0;
   display: flex;
@@ -312,25 +353,27 @@ img { -webkit-user-drag: none; }
 .dino-thumb.painted img { object-fit: contain; padding: 4px; }
 .done-ribbon, .doing-ribbon {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 4px 10px;
+  top: 6px;
+  right: 6px;
+  padding: 3px 8px;
   border-radius: 999px;
   font-weight: 900;
-  font-size: clamp(12px, 1.1vw, 15px);
+  font-size: clamp(11px, 0.95vw, 13px);
   box-shadow: 0 2px 0 rgba(0, 0, 0, .12);
   white-space: nowrap;
 }
 .done-ribbon { background: #ffd60a; color: #7a5200; }
 .doing-ribbon { background: #38c6ff; color: #fff; }
-.dino-meta { flex: none; padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; }
-.dino-ko { margin: 0; font-size: clamp(15px, 1.45vw, 20px); font-weight: 900; color: #5a3a1e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dino-sub { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.badge { display: inline-flex; align-items: center; gap: 3px; padding: 2px 9px; border-radius: 999px; font-weight: 800; font-size: clamp(11px, 1.05vw, 14px); white-space: nowrap; }
+.dino-meta { flex: none; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.dino-ko { margin: 0; font-size: clamp(12px, 1.12vw, 15px); font-weight: 900; color: #5a3a1e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dino-sub { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.badge { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: clamp(10px, 0.95vw, 13px); white-space: nowrap; }
 .badge-herb { background: #e3f7dd; color: #2e7d32; }
 .badge-carn { background: #ffe6da; color: #c2410c; }
+.badge-sea { background: #dff1ff; color: #1d63a8; }
+.badge-sky { background: #ede7fb; color: #6d3fc0; }
 .badge-wing { background: #ede7fb; color: #6d3fc0; }
-.dino-en { font-size: clamp(10px, .95vw, 13px); color: #a08c74; font-weight: 700; }
+.dino-en { font-size: clamp(10px, .9vw, 12px); color: #a08c74; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 /* ---------- 색칠 화면 (v1.1: 상단 한 줄 바 + 좌/우 세로 레일 + 초대형 정사각 캔버스) ---------- */
 .paint-screen { padding: 6px 10px 8px; gap: 6px; }
@@ -597,25 +640,23 @@ img { -webkit-user-drag: none; }
   box-shadow: 0 2px 0 rgba(0, 0, 0, .15);
 }
 
-/* ---------- 내 공룡 도감 ---------- */
+/* ---------- 내 공룡 도감 (v1.2: 30종 스크롤 그리드) ---------- */
 .gallery-grid {
-  flex: 1;
-  min-height: 0;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: clamp(8px, 1vw, 16px);
-  padding: 4px 2px 8px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(8px, 0.9vw, 14px);
+  align-items: start;
 }
 .gallery-card {
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  padding: 0 0 8px;
+  min-width: 0;
+  padding: 0 0 6px;
   background: #fff;
   border: 4px solid #ffd48a;
-  border-radius: 26px;
+  border-radius: 24px;
   overflow: hidden;
-  box-shadow: 0 6px 0 rgba(160, 110, 50, .22);
+  box-shadow: 0 5px 0 rgba(160, 110, 50, .22);
   cursor: pointer;
   text-align: left;
   transition: transform .12s ease;
@@ -624,18 +665,19 @@ img { -webkit-user-drag: none; }
 .gallery-card.is-done { border-color: #7ed957; }
 .gallery-art-wrap {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  flex: none;
+  width: 100%;
+  aspect-ratio: 1 / 1;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   padding: 6px;
-  background: repeating-conic-gradient(#fff8ec 0% 25%, #ffffff 0% 50%) 50% / 26px 26px;
+  background: repeating-conic-gradient(#fff8ec 0% 25%, #ffffff 0% 50%) 50% / 22px 22px;
 }
-.gallery-art { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
+.gallery-art { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; }
 .gallery-art.ghost {
-  position: relative; z-index: 1; opacity: .5; filter: grayscale(.4);
-  width: auto; height: auto; max-width: 100%; max-height: 100%; display: block;
+  position: absolute; z-index: 1; opacity: .5; filter: grayscale(.4);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 80%, transparent 100%);
 }
@@ -655,8 +697,8 @@ img { -webkit-user-drag: none; }
   font-size: clamp(12px, 1.1vw, 15px);
   white-space: nowrap;
 }
-.gallery-name { margin: 8px 10px 2px; font-size: clamp(15px, 1.5vw, 20px); font-weight: 900; color: #5a3a1e; }
-.gallery-sub { font-size: clamp(11px, 1.05vw, 13px); color: #8a7a66; font-weight: 700; padding: 0 10px; }
+.gallery-name { margin: 6px 8px 1px; font-size: clamp(12px, 1.12vw, 15px); font-weight: 900; color: #5a3a1e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gallery-sub { font-size: clamp(10px, 0.92vw, 12px); color: #8a7a66; font-weight: 700; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- 오버레이/모달 공통 ---------- */
 .overlay {
@@ -1094,17 +1136,23 @@ img { -webkit-user-drag: none; }
   .paint-top .en-name { display: none; }
   .rail-left .size-btn { padding: 2px 4px; gap: 4px; font-size: 9.5px; }
   .rail-left .tool-btn { font-size: 10.5px; }
+  .dino-grid, .gallery-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
   .screen-title, .brand-title { font-size: 18px; }
   .game-card .card-title { font-size: 16px; }
   .game-card .card-desc { font-size: 11px; }
-  .dino-ko { font-size: 12px; }
-  .dino-card .badge { font-size: 10px; }
+  .dino-ko, .gallery-name { font-size: 11px; }
+  .dino-card .badge { font-size: 9px; }
   .dino-en { display: none; }
+  .dino-grid, .gallery-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pill { padding: 4px 10px; font-size: 12px; min-height: 36px; }
   .parent-btn { min-height: 36px; padding: 2px 8px; }
   .paint-top .badge { display: none; }
   .paint-top .voice-btn { padding: 3px 8px; font-size: 11px; }
   .paint-top .ko-name { font-size: 15px; }
+  .cat-btn { min-height: 38px; padding: 3px 12px; font-size: 13px; }
+}
+@media (max-width: 640px) {
+  .dino-grid, .gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }

@@ -4,7 +4,7 @@
 // - 오프라인이면 "인터넷에 연결되면 업데이트할 수 있어요" 안내
 // 색칠 그림·별·도감은 IndexedDB에 있으므로 업데이트(새로고침)로 지워지지 않습니다.
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 export const APP_VERSION_LABEL = 'v' + APP_VERSION;
 
 const UPDATED_FLAG = 'sian:just-updated';

@@ -1,5 +1,6 @@
 // 메인 화면: 큰 그림 카드 3장 (GAME 01 진입 가능, GAME 02·03 준비중 배지)
 import { toast, escapeHtml } from '../core/ui.js';
+import { DINOS } from '../data.js';
 import { parentButtonHTML, bindParentButton } from '../core/parent.js';
 import { playTick } from '../core/audio.js';
 
@@ -33,7 +34,7 @@ export async function mountHome(root, ctx) {
           </div>
           <div class="card-body">
             <h2 class="card-title">공룡 색칠나라</h2>
-            <p class="card-desc">공룡 5마리를 알록달록 색칠해요!</p>
+            <p class="card-desc">공룡 30마리를 알록달록 색칠해요!</p>
             <span class="card-cta">▶ 놀러 가기</span>
           </div>
         </button>
@@ -120,7 +121,7 @@ export async function mountHome(root, ctx) {
     if (pill && !pill.querySelector('.pill-done')) {
       const s = document.createElement('span');
       s.className = 'pill-done';
-      s.textContent = `(${done}/5)`;
+      s.textContent = `(${done}/${DINOS.length})`;
       pill.appendChild(s);
     }
   }).catch(() => {});

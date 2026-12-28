@@ -40,13 +40,15 @@ export async function mountGallery(root, ctx) {
     <div class="screen gallery-screen">
       <header class="topbar">
         <button class="icon-btn" id="gal-back" type="button">← 처음으로</button>
-        <h1 class="screen-title">📖 내 공룡 도감 <span class="title-count">${completed}/5</span></h1>
+        <h1 class="screen-title">📖 내 공룡 도감 <span class="title-count">${completed}/${DINOS.length}</span></h1>
         <div class="topbar-right">
           <span class="pill static-pill"><span class="pill-star" aria-hidden="true">⭐</span><b>${meta.stars}</b></span>
           ${parentButtonHTML()}
         </div>
       </header>
-      <main class="gallery-grid">${cards}</main>
+      <div class="gallery-scroll" id="gallery-scroll">
+        <main class="gallery-grid">${cards}</main>
+      </div>
     </div>`;
 
   bindParentButton(root, ctx);
