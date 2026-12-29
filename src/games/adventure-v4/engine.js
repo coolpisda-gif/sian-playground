@@ -6,14 +6,76 @@
 // 렌더링은 이 파일, 좌표·충돌·상호작용 수치는 worldData.js 에서만 가져옵니다.
 import { RacerSound } from '../racer/sound.js';
 import {
-  WORLD, PLAZA, RING, ringPoint, shoreX, RIVER, ROADS, nearestRoad, START, BUILDINGS, PROP_KINDS, PROPS,
+  WORLD, SCALE, PLAZA, RING, ringPoint, shoreX, RIVER, ROADS, nearestRoad, START, BUILDINGS, PROP_KINDS, PROPS,
   DINO_DEFS, GREET_TIME, GREET_COOLDOWN, GREET_BOUNCE_HZ, WANDER_RADIUS, STARS, STAR_TOTAL, STAR_RADIUS, STAR_HOVER,
-  CAR, MAP, worldToMap, obstacleList, zoneFor,
+  CAR, MAP, worldToMap, obstacleList, zoneFor, ZONES, ZONE_TOTAL, zoneInfo,
+  EGGS, EGG_RADIUS, EGG_WOBBLE_TIME, eggFootprints, bridgeDeckCenter,
+  INTERACTION, resolveCarPosition, clearanceAt, shapeList,
 } from './worldData.js';
 
 const TAU = Math.PI * 2;
 const D2R = Math.PI / 180;
 const ASSET_DIR = './assets/renewal-25d/';
+const CELEBRATE_TIME = 5.6;        // 별 10개 축하 연출 지속(초)
+export const DINO_GREET_STYLES = ['neckSway', 'stomp', 'roarBounce', 'airLoop', 'tailSway', 'happyHop', 'spin', 'rapidHop'];
+
+// ---------- 공룡 8종 고유 인사 동작 (순수 함수 — 테스트에서도 직접 검증) ----------
+// 반환: { extraY, rot, scaleX, scaleY, shiftX, shiftZ, spinFlip }
+export function greetPoseFor(style, ge) {
+  const p = { extraY: 0, rot: 0, scaleX: 1, scaleY: 1, shiftX: 0, shiftZ: 0, spinFlip: false };
+  if (style === 'neckSway') {
+    // 브라키오: 길쭉 목을 위로 쭉 펴며 기지개 + 좌우로 흔들기
+    p.scaleY = 1 + 0.10 * Math.max(0, Math.sin(ge * 2.6));
+    p.scaleX = 1 - 0.04 * Math.max(0, Math.sin(ge * 2.6));
+    p.rot = Math.sin(ge * 4.2) * 0.07;
+    p.extraY = Math.abs(Math.sin(ge * Math.PI * 1.8)) * 10;
+  } else if (style === 'stomp') {
+    // 트리케라: 발 구르기 + 뿔 흔들기
+    const s = Math.abs(Math.sin(ge * Math.PI * 4.0));
+    p.extraY = s * 14;
+    p.rot = Math.sin(ge * Math.PI * 4.0 + 0.4) * 0.09;
+    p.scaleX = 1 + 0.06 * Math.sin(ge * Math.PI * 4.0);
+    p.scaleY = 1 - 0.04 * s;
+  } else if (style === 'roarBounce') {
+    // 티라노: 크게 포효하며 크게 바운스
+    const s = Math.abs(Math.sin(ge * Math.PI * 2.2));
+    p.extraY = s * 30;
+    p.scaleY = 1 + 0.10 * Math.abs(Math.sin(ge * 3.8));
+    p.scaleX = 1 - 0.06 * Math.abs(Math.sin(ge * 3.8));
+    p.rot = Math.sin(ge * 8.0) * 0.04;
+  } else if (style === 'airLoop') {
+    // 프테라: 공중 선회(원 궤도) + 날갯짓
+    p.shiftX = Math.sin(ge * 2.4) * 40;
+    p.shiftZ = Math.cos(ge * 2.4) * 18;
+    p.extraY = 26 + Math.abs(Math.sin(ge * Math.PI * 5.0)) * 18;
+    p.rot = Math.sin(ge * 2.4) * 0.16;
+    p.scaleY = 1 + 0.05 * Math.sin(ge * Math.PI * 5.0);
+  } else if (style === 'tailSway') {
+    // 스테고: 꼬리(몸 전체) 살랑살랑 좌우로
+    p.rot = Math.sin(ge * 6.5) * 0.13;
+    p.extraY = Math.abs(Math.sin(ge * Math.PI * 2.0)) * 8;
+    p.shiftX = Math.sin(ge * 6.5) * 6;
+  } else if (style === 'happyHop') {
+    // 파라사우롤로푸스: 경쾌한 폴짝폴짝
+    const s = Math.abs(Math.sin(ge * Math.PI * 3.2));
+    p.extraY = s * 26;
+    p.rot = Math.sin(ge * Math.PI * 3.2) * 0.07;
+    p.scaleY = 1 + 0.06 * s;
+  } else if (style === 'spin') {
+    // 안킬로: 빙글빙글 회전
+    p.scaleX = 0.28 + 0.72 * Math.abs(Math.cos(ge * 6.4));
+    p.spinFlip = Math.cos(ge * 6.4) < 0;
+    p.extraY = Math.abs(Math.sin(ge * Math.PI * 3.0)) * 10;
+    p.rot = Math.sin(ge * 6.4) * 0.05;
+  } else if (style === 'rapidHop') {
+    // 벨로키랍토르: 빠른 깡총깡총
+    const s = Math.abs(Math.sin(ge * Math.PI * 7.0));
+    p.extraY = s * 16;
+    p.rot = Math.sin(ge * Math.PI * 7.0) * 0.08;
+    p.scaleX = 1 + 0.04 * Math.sin(ge * Math.PI * 7.0);
+  }
+  return p;
+}
 
 const SPRITE_NAMES = [
   'car_f34', 'car_r34', 'car_front', 'car_rear', 'car_side',
@@ -22,6 +84,13 @@ const SPRITE_NAMES = [
   'tree_sakura', 'tree_green', 'tree_palm', 'flowers', 'bush', 'rock', 'cave', 'waterfall', 'fence', 'bridge',
   'sky_far_volcano',
 ];
+
+export function parseDebugFlag(search, hash) {
+  const q = String(search || '');
+  const hq = String(hash || '').split('?')[1] || '';
+  const hit = (s) => /(?:^|[?&])debug=1(?:&|$)/.test(s) || /(?:^|[?&])debug=true(?:&|$)/.test(s);
+  return hit(q) || hit(hq);
+}
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -88,22 +157,31 @@ export class AdventureV4Engine {
     this.timeScale = 1;
     this.paused = false;
     this.overview = false;
+    // v4.1: 디버그 모드(?debug=1 또는 opts.debug 또는 F2) — 실제 플레이에서는 충돌 영역 완전 숨김
+    this.debug = opts.debug != null ? !!opts.debug
+      : (typeof window !== 'undefined' && (parseDebugFlag(location.search, location.hash) || window.__ADV4_DEBUG === true));
+    this.debugDrawCount = 0;
 
     // --- 위치·상태 ---
     const adv = (opts.meta && opts.meta.adventureV4) || {};
     this.collected = new Set((Array.isArray(adv.collectedStars) ? adv.collectedStars : []).filter((n) => Number.isInteger(n) && n >= 1 && n <= STAR_TOTAL));
     this.greetedIds = Array.isArray(adv.greeted) ? adv.greeted.slice() : [];
+    this.visitedZones = new Set(Array.isArray(adv.visitedZones) ? adv.visitedZones.filter((id) => zoneInfo(id)) : []);
+    this.visitedBuildings = new Set(Array.isArray(adv.visitedBuildings) ? adv.visitedBuildings.filter((id) => BUILDINGS.some((b) => b.id === id)) : []);
+    this.hatchedEggs = new Set(Array.isArray(adv.hatchedEggs) ? adv.hatchedEggs.filter((id) => EGGS.some((e) => e.id === id)) : []);
+    this.celebrated = !!adv.celebrated;
+    this.hornTone = adv.hornTone === 'fanfare' ? 'fanfare' : 'normal';
     let startPos = START;
     if (adv.pos && Number.isFinite(adv.pos.x) && Number.isFinite(adv.pos.z) && Number.isFinite(adv.pos.heading)
       && adv.pos.x > 40 && adv.pos.x < WORLD.w - 40 && adv.pos.z > 260 && adv.pos.z < WORLD.h - 30) {
-      // 저장 위치가 장애물 안이면 시작 위치로 안전 복귀
-      let bad = false;
-      for (const o of obstacleList()) if (Math.hypot(adv.pos.x - o.x, adv.pos.z - o.z) < o.r + CAR.radius) { bad = true; break; }
+      // 저장 위치가 장애물 안이면 시작 위치로 안전 복귀 (v4.1: 정밀 충돌 형태로 검사)
+      const rs = resolveCarPosition(adv.pos.x, adv.pos.z, CAR.radius, shapeList());
+      const bad = Math.hypot(rs.x - adv.pos.x, rs.z - adv.pos.z) > 1.5;
       if (!bad && adv.pos.x < shoreX(adv.pos.z) - WORLD.seaMargin) startPos = { x: adv.pos.x, z: adv.pos.z, heading: adv.pos.heading };
     }
     this.car = {
       x: startPos.x, z: startPos.z, heading: startPos.heading,
-      speed: 0, yawRate: 0, jumpY: 0, vy: 0, onGround: true,
+      speed: 0, yawRate: 0, yawTarget: 0, jumpY: 0, vy: 0, onGround: true,
     };
     this.safePos = { x: startPos.x, z: startPos.z, heading: startPos.heading };
     this.safeTimer = 0;
@@ -112,6 +190,7 @@ export class AdventureV4Engine {
     this.frame = 0;
     this.hornCount = 0;
     this.jumpCount = 0;
+    this.fanfareCount = 0;
     this.returns = 0;
     this.unstickCount = 0;
     this.stuckT = 0;
@@ -122,6 +201,29 @@ export class AdventureV4Engine {
     this.audioUnlocked = false;
     this.lastTs = 0;
     this._raf = 0;
+    this.steerX = 0;            // v4.1 부드러운 조향 보간용
+
+    // --- v4.1 탐험·상호작용·이펙트 상태 ---
+    this.tireTracks = [];
+    this.tireTrackTotal = 0;
+    this.trackTimer = 0;
+    this.splashCount = 0;
+    this.ripples = [];
+    this.surface = 'asphalt';
+    this.onBridge = false;
+    this.fadedProps = [];       // 캐노피 반투명 중인 나무 id (Y-정렬 시야 확보)
+    this.buildingZone = null;
+    this.interactCounts = {};
+    this._lastInteract = null;
+    this.eggWobbles = 0;
+    this.eggHatchCount = 0;
+    this.celebrating = 0;
+    this.celebrateT = 0;
+    this.celebrateCount = 0;
+    this.celebrateParticles = [];
+    this.celebrateBurstT = 0;
+    this.lastCelebrate = null;
+    this.zoneEvents = 0;
 
     // --- 카메라 · 화면 ---
     this.cssW = 1280; this.cssH = 800; this.dpr = 1; this.zoom = 1;
@@ -139,12 +241,18 @@ export class AdventureV4Engine {
     this.sound.setMuted(this.muted);
     this.voiceAudio = (typeof Audio !== 'undefined') ? new Audio() : null;
     if (this.voiceAudio) { this.voiceAudio.preload = 'auto'; this.voiceAudio.setAttribute('playsinline', ''); }
+    this.celebrateAudio = (typeof Audio !== 'undefined') ? new Audio() : null;
+    if (this.celebrateAudio) { this.celebrateAudio.preload = 'auto'; this.celebrateAudio.setAttribute('playsinline', ''); this.celebrateAudio.src = './assets/audio/celebrate.mp3'; }
+    this.celebrateVoicePlayed = false;
 
-    // --- 장애물 ---
+    // --- 장애물 (v4.1 정밀 형태: 원·둥근 사각형·캡슐 — 나무 줄기만 작은 원 / 꽃·덤불 없음) ---
     this.obstacles = obstacleList();
 
     // --- 별 ---
     this.stars = STARS.map((s) => ({ ...s, collected: this.collected.has(s.id) }));
+
+    // --- 숨은 공룡 알 3개 ---
+    this.eggs = EGGS.map((e) => ({ ...e, hatched: this.hatchedEggs.has(e.id), wobbleT: 0, footprints: eggFootprints(e) }));
 
     // --- 공룡 8종 상태 ---
     this.dinos = DINO_DEFS.map((def, i) => {
@@ -154,7 +262,7 @@ export class AdventureV4Engine {
         def, idx: i, x: def.home.x, z: def.home.z, hx: def.home.x, hz: def.home.z,
         phase: i * 1.37, greetT: 0, greetCooldown: 0, greetCount: 0, greetReason: null, greetElapsed: 0,
         heartsSpawned: 0, state: 'idle', flip: Math.cos(faceTo) < 0, angleIdx: Math.round(faceTo / (TAU / 8)) & 7,
-        flash: 0,
+        flash: 0, pose: { extraY: 0, rot: 0, scaleX: 1, scaleY: 1, shiftX: 0, shiftZ: 0, spinFlip: false },
       };
     });
 
@@ -182,6 +290,25 @@ export class AdventureV4Engine {
     this.minimapBase.width = MAP.size; this.minimapBase.height = MAP.size;
     paintMinimapBase(this.minimapBase.getContext('2d'));
 
+    // --- v4.1 부드러운 접지 그림자 스프라이트(한 번만 생성) ---
+    this.shadowSprite = document.createElement('canvas');
+    this.shadowSprite.width = 128; this.shadowSprite.height = 64;
+    {
+      const sc = this.shadowSprite.getContext('2d');
+      const g = sc.createRadialGradient(64, 32, 4, 64, 32, 64);
+      g.addColorStop(0, 'rgba(22, 44, 24, 0.62)');
+      g.addColorStop(0.55, 'rgba(22, 44, 24, 0.34)');
+      g.addColorStop(1, 'rgba(22, 44, 24, 0)');
+      sc.save(); sc.translate(64, 32); sc.scale(1, 0.5); sc.translate(-64, -32);
+      sc.fillStyle = g; sc.fillRect(0, 0, 128, 64); sc.restore();
+    }
+
+    // 시작 구역은 방문 기록
+    {
+      const z0 = zoneFor(startPos.x, startPos.z);
+      if (z0 && !this.visitedZones.has(z0.id)) { this.visitedZones.add(z0.id); }
+    }
+
     // --- 입력(키보드) ---
     this._keyDown = (e) => {
       if (this.disposed) return;
@@ -193,6 +320,7 @@ export class AdventureV4Engine {
       else if (k === ' ' || k === 'j' || k === 'J') { this.unlockAudio(); this.jump(); e.preventDefault(); }
       else if (k === 'h' || k === 'H') { this.unlockAudio(); this.horn(); e.preventDefault(); }
       else if (k === 'r' || k === 'R') { this.returnToSafe(); e.preventDefault(); }
+      else if (k === 'F2') { this.setDebug(!this.debug); e.preventDefault(); }
     };
     this._keyUp = (e) => {
       if (this.disposed) return;
@@ -275,10 +403,16 @@ export class AdventureV4Engine {
     this.clearInput();
     this.resize();
   }
+  setDebug(on) {
+    this.debug = !!on;
+    if (typeof window !== 'undefined') window.__ADV4_DEBUG = this.debug;
+    return this.debug;
+  }
   setPosition(x, z, heading = this.car.heading) {
     const c = this.car;
-    c.x = x; c.z = z; c.heading = normAngle(heading); c.speed = 0; c.yawRate = 0; c.jumpY = 0; c.vy = 0; c.onGround = true;
+    c.x = x; c.z = z; c.heading = normAngle(heading); c.speed = 0; c.yawRate = 0; c.yawTarget = 0; c.jumpY = 0; c.vy = 0; c.onGround = true;
     this.stuckT = 0;
+    this.steerX = 0;
     this.cam.x = x; this.cam.z = z;
     this._clampCam(true);
   }
@@ -304,15 +438,102 @@ export class AdventureV4Engine {
     if (this.disposed) return null;
     this.hornCount++;
     let info = null;
-    try { info = this.sound.horn('dino'); } catch (_) { info = null; }
-    this.lastHorn = info;
-    this.onEvent('horn', { count: this.hornCount, kind: info ? info.kind : 'dual', peak: info ? info.peak : 0 });
-    // 경적 소리가 닿는 거리의 공룡이 인사해요
-    for (const d of this.dinos) {
-      const dist = Math.hypot(this.car.x - d.x, this.car.z - d.z);
-      if (dist < d.def.hornRadius && d.greetT <= 0 && d.greetCooldown <= 0) this._triggerGreet(d, 'horn');
+    if (this.hornTone === 'fanfare') {
+      // 자동차 공작소 튜닝: 경쾌한 팡파르 톤! (기본 듀얼톤 ↔ 팡파르)
+      try { this.sound.fanfare(); } catch (_) { /* noop */ }
+      this.fanfareCount++;
+      info = { carId: 'dino', kind: 'fanfare', toots: 1, peak: 0.18, ctxState: this.sound && this.sound.ctx ? this.sound.ctx.state : 'none', at: Date.now() };
+      this.sound.lastHorn = info;
+    } else {
+      try { info = this.sound.horn('dino'); } catch (_) { info = null; }
     }
+    this.lastHorn = info;
+    this.onEvent('horn', { count: this.hornCount, kind: info ? info.kind : 'dual', peak: info ? info.peak : 0, tone: this.hornTone });
+    // 경적 소리 파동 링
+    this.rings.push({ x: this.car.x, z: this.car.z, y: 12, life: 0, maxLife: 0.62, r0: 30, r1: INTERACTION.hornRingRadius, color: '#fff3a0' });
+    // 경적 소리가 닿는 거리의 공룡이 반응해요 (근처 공룡이 마지막에 울리도록 먼 순서로)
+    const near = this.dinos
+      .map((d) => ({ d, dist: Math.hypot(this.car.x - d.x, this.car.z - d.z) }))
+      .filter((o) => o.dist < o.d.def.hornRadius)
+      .sort((a, b) => b.dist - a.dist);
+    for (const o of near) {
+      const d = o.d;
+      if (INTERACTION.hornBypassCooldown) d.greetCooldown = 0;
+      if (d.greetT <= 0) this._triggerGreet(d, 'horn');
+      else {
+        d.greetReason = 'horn';
+        d.greetT = Math.max(d.greetT, GREET_TIME * 0.55);
+        this.onEvent('greet', { id: d.def.id, name: d.def.name, emoji: d.def.emoji, reason: 'horn', line: d.def.greetLine, shout: d.def.greetShout, muted: this.muted });
+      }
+    }
+    // 건물 반응 구역 안이면 경적에 건물도 반응!
+    const bz = this._zoneBuilding();
+    if (bz) this.interactBuilding(bz.id, 'horn');
     return info;
+  }
+
+  // ---------- 건물 상호작용 (4곳: 병원·공작소·소방서·연구소) ----------
+  _zoneBuilding(x = this.car.x, z = this.car.z) {
+    for (const b of BUILDINGS) {
+      const it = b.interact;
+      if (Math.hypot(x - it.x, z - it.z) < it.r) return b;
+    }
+    return null;
+  }
+  interactBuilding(id, source = 'tap') {
+    if (this.disposed) return null;
+    const b = BUILDINGS.find((q) => q.id === id);
+    if (!b) return null;
+    const now = this.time;
+    if (this._lastInteract && this._lastInteract.id === id && now - this._lastInteract.t < 0.45) return null;
+    this._lastInteract = { id, t: now };
+    this.interactCounts[id] = (this.interactCounts[id] || 0) + 1;
+    const firstVisit = !this.visitedBuildings.has(id);
+    if (firstVisit) this.visitedBuildings.add(id);
+    const it = b.interact;
+    const c = this.car;
+    const fx = it.x, fz = it.z;
+    if (id === 'hospital') {
+      // 반짝 하트 + 치유 반창고 이펙트 + 밝은 효과음
+      for (let i = 0; i < 12; i++) this._spawnHeart(fx + (Math.random() - 0.5) * 60, fz - 40, 90 + Math.random() * 60);
+      for (let i = 0; i < 8; i++) this._spawnBandaid(c.x + (Math.random() - 0.5) * 60, c.z + (Math.random() - 0.5) * 26, 40 + Math.random() * 42);
+      for (let i = 0; i < 14; i++) this._spawnSpark(fx + (Math.random() - 0.5) * 80, fz, 50 + Math.random() * 80, '#ff9ec4', 10);
+      this.rings.push({ x: fx, z: fz, y: 20, life: 0, maxLife: 0.8, r0: 30, r1: 190, color: '#ffb3d1' });
+      try { this.sound.ding(); this.sound._tone(1319, 0.1, 0.4, 'sine', 0.16); } catch (_) { /* noop */ }
+      this.onEvent('buildingInteract', { id, name: b.name, emoji: b.emoji, kind: 'heal', source, message: it.message, firstVisit });
+    } else if (id === 'garage') {
+      // 무지개 페인트 반짝임 + 경적 소리 톤 전환(기본 듀얼톤 ↔ 경쾌한 팡파르)
+      const rainbow = ['#ff6b6b', '#ffb23e', '#ffe066', '#7ee08a', '#6fd0ff', '#8a8cff', '#c58cff'];
+      for (let i = 0; i < 28; i++) this._spawnSpark(c.x + (Math.random() - 0.5) * 110, c.z + (Math.random() - 0.5) * 50, 26 + Math.random() * 80, rainbow[i % rainbow.length], 12);
+      this.rings.push({ x: c.x, z: c.z, y: 10, life: 0, maxLife: 0.85, r0: 26, r1: 200, color: '#c58cff' });
+      this.hornTone = this.hornTone === 'fanfare' ? 'normal' : 'fanfare';
+      try { this.sound.fanfare(); } catch (_) { /* noop */ }
+      this.fanfareCount++;
+      this.onEvent('buildingInteract', { id, name: b.name, emoji: b.emoji, kind: 'tuning', source, message: it.message, firstVisit, hornTone: this.hornTone });
+    } else if (id === 'fire') {
+      // 파란 물대포 물줄기 파티클 + 짧은 사이렌 음
+      const dx = c.x - fx, dz = c.z - fz;
+      const dl = Math.hypot(dx, dz) || 1;
+      const ux = dx / dl, uz = dz / dl;
+      for (let i = 0; i < 26; i++) {
+        const along = 20 + Math.random() * 70;
+        this.particles.push({
+          type: 'water', x: fx + ux * along + (Math.random() - 0.5) * 34, z: fz + uz * along * 0.6 + (Math.random() - 0.5) * 24, y: 60 + Math.random() * 70,
+          vx: ux * (40 + Math.random() * 60), vz: uz * (20 + Math.random() * 40), vy: 30 + Math.random() * 60,
+          life: 0, maxLife: 0.6 + Math.random() * 0.4, size: 6 + Math.random() * 7, color: i % 2 ? '#7fd8ff' : '#d8f4ff',
+        });
+      }
+      this.rings.push({ x: fx, z: fz, y: 18, life: 0, maxLife: 0.8, r0: 26, r1: 180, color: '#7fd8ff' });
+      try { this.sound.horn('fire'); } catch (_) { /* noop */ }
+      this.onEvent('buildingInteract', { id, name: b.name, emoji: b.emoji, kind: 'water', source, message: it.message, firstVisit });
+    } else if (id === 'lab') {
+      // 만난 공룡 스티커판 오버레이 (화면 쪽에서 표시) + 반짝
+      for (let i = 0; i < 14; i++) this._spawnSpark(c.x + (Math.random() - 0.5) * 90, c.z + (Math.random() - 0.5) * 40, 40 + Math.random() * 70, '#8fe0ff', 10);
+      try { this.sound.ding(); } catch (_) { /* noop */ }
+      this.onEvent('buildingInteract', { id, name: b.name, emoji: b.emoji, kind: 'lab', source, message: it.message, firstVisit });
+    }
+    this._saveProgress();
+    return { id, kind: it.kind, hornTone: this.hornTone, count: this.interactCounts[id] };
   }
   jump() {
     if (this.disposed) return false;
@@ -361,7 +582,7 @@ export class AdventureV4Engine {
       }
     } catch (_) { played = false; }
     this.lastVoice = { dino: def.id, key: def.voiceKey, src: './assets/audio/' + def.voiceKey + '.mp3', muted: this.muted, played, at: Date.now() };
-    this.onEvent('greet', { id: def.id, name: def.name, emoji: def.emoji, reason, muted: this.muted });
+    this.onEvent('greet', { id: def.id, name: def.name, emoji: def.emoji, reason, muted: this.muted, line: def.greetLine, shout: def.greetShout, style: def.greetStyle });
   }
 
   _spawnHeart(x, z, y) {
@@ -393,6 +614,31 @@ export class AdventureV4Engine {
     this.rings.push({ x, z, y: 0, life: 0, maxLife: 0.55, r0: 24, r1: 120 });
     this.burstActive = 1;
   }
+  _spawnSpark(x, z, y, color = '#ffe066', size = 9) {
+    const a = Math.random() * TAU;
+    const sp = 40 + Math.random() * 90;
+    this.particles.push({
+      type: 'spark', x, z, y, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp * 0.5, vy: 40 + Math.random() * 90,
+      life: 0, maxLife: 0.6 + Math.random() * 0.5, size: size * (0.7 + Math.random() * 0.6), color,
+    });
+  }
+  _spawnBandaid(x, z, y) {
+    this.particles.push({
+      type: 'bandaid', x, z, y, vx: (Math.random() - 0.5) * 36, vz: (Math.random() - 0.5) * 16, vy: 46 + Math.random() * 36,
+      life: 0, maxLife: 1.0 + Math.random() * 0.5, size: 18 + Math.random() * 8, rot: (Math.random() - 0.5) * 1.4,
+    });
+  }
+  _spawnSplash(x, z) {
+    for (let i = 0; i < 4; i++) {
+      const a = -Math.PI * 0.5 + (Math.random() - 0.5) * 1.5;
+      const sp = 50 + Math.random() * 80;
+      this.particles.push({
+        type: 'water', x: x + (Math.random() - 0.5) * 22, z: z + (Math.random() - 0.5) * 18, y: 4 + Math.random() * 10,
+        vx: Math.cos(a) * sp * 0.7 + 20, vz: Math.sin(a) * sp * 0.5, vy: 70 + Math.random() * 70,
+        life: 0, maxLife: 0.45 + Math.random() * 0.35, size: 4 + Math.random() * 5, color: i % 2 ? '#a8e6ff' : '#ffffff',
+      });
+    }
+  }
 
   // ---------- 저장 ----------
   _advSnapshot() {
@@ -400,6 +646,11 @@ export class AdventureV4Engine {
     return {
       collectedStars: Array.from(this.collected).sort((a, b) => a - b),
       greeted: this.greetedIds.slice(),
+      visitedZones: Array.from(this.visitedZones),
+      visitedBuildings: Array.from(this.visitedBuildings),
+      hatchedEggs: Array.from(this.hatchedEggs),
+      celebrated: this.celebrated,
+      hornTone: this.hornTone,
       pos: { x: +c.x.toFixed(1), z: +c.z.toFixed(1), heading: +c.heading.toFixed(3) },
     };
   }
@@ -435,7 +686,7 @@ export class AdventureV4Engine {
     const c = this.car;
     const inp = this.input;
 
-    // 1) 속도 (전진/후진/자연 감속)
+    // 1) 속도 (전진/후진/자연 감속 — 버튼을 놓으면 부드러운 관성 감속)
     const fwd = inp.forward && !inp.backward;
     const back = inp.backward && !inp.forward;
     if (fwd) {
@@ -445,35 +696,29 @@ export class AdventureV4Engine {
       if (c.speed > 5) c.speed = Math.max(0, c.speed - CAR.brake * dt);
       else c.speed -= CAR.accel * dt;
     } else {
-      const drag = CAR.drag * dt;
+      const drag = CAR.coastDrag * dt;
       if (Math.abs(c.speed) <= drag) c.speed = 0;
       else c.speed -= Math.sign(c.speed) * drag;
     }
     c.speed = clamp(c.speed, -CAR.maxReverse, CAR.maxForward);
 
-    // 2) 회전 (속도 연동 · 정지 시 과회전 없음 · 후진 시 반대 조향)
+    // 2) 회전 (속도 연동 · 정지 시 과회전 없음 · 후진 시 반대 조향 · v4.1 부드러운 각속도 보간)
     const steer = (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
     const spdFactor = Math.min(1, Math.abs(c.speed) / CAR.steerSpeedRef);
     const dirSign = c.speed >= -6 ? 1 : -1;
-    c.yawRate = steer * CAR.maxYawRate * spdFactor * dirSign;
+    c.yawTarget = steer * CAR.maxYawRate * spdFactor * dirSign;
+    const yawK = 1 - Math.exp(-dt * CAR.yawResponse);
+    c.yawRate += (c.yawTarget - c.yawRate) * yawK;
     c.heading = normAngle(c.heading + c.yawRate * dt);
+    this.steerX += (steer - this.steerX) * (1 - Math.exp(-dt * 8));
 
-    // 3) 이동 + 슬라이딩 충돌
+    // 3) 이동 + 정밀 슬라이딩 충돌 (원·둥근 사각형·캡슐 SDF)
     const step = c.speed * dt;
     let nx = c.x + Math.sin(c.heading) * step;
     let nz = c.z + Math.cos(c.heading) * step;
-    let bumped = false;
-    for (const o of this.obstacles) {
-      const dx = nx - o.x, dz = nz - o.z;
-      const minD = o.r + CAR.radius;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < minD * minD) {
-        const d = Math.sqrt(d2) || 0.001;
-        nx = o.x + (dx / d) * minD;
-        nz = o.z + (dz / d) * minD;
-        bumped = true;
-      }
-    }
+    const rs = resolveCarPosition(nx, nz, CAR.radius, this.obstacles);
+    nx = rs.x; nz = rs.z;
+    let bumped = rs.bumped;
     // 세계 경계
     const B = WORLD.bounds;
     if (nx < B.x0) { nx = B.x0; bumped = true; }
@@ -487,22 +732,20 @@ export class AdventureV4Engine {
       if (Math.abs(c.speed) > 200) { try { this.sound.bump(); } catch (_) { /* noop */ } }
       c.speed *= 0.55;
       this._spawnDust(nx, nz, 4, 0.6);
+      this.bumpCount = (this.bumpCount || 0) + 1;
     }
 
     // 4) 끼임 감지 & 자동 탈출
     const moved = Math.hypot(nx - c.x, nz - c.z);
     const wantMove = Math.abs(c.speed) * dt;
-    // 밀고 있는데 실제 이동이 거의 없으면(장애물/경계에 정면으로 막힘) 끼임 시간 누적
     if ((fwd || back) && wantMove > 0.05 && moved < wantMove * 0.3) this.stuckT += dt;
     else this.stuckT = Math.max(0, this.stuckT - dt * 2);
     if (this.stuckT > CAR.stuckLimit) {
       const nr = nearestRoad(nx, nz);
       if (nr.road) {
-        const ang = Math.atan2(nr.pz - nz, nr.px - nx);
         nx = lerp(nx, nr.px, 0.55);
         nz = lerp(nz, nr.pz, 0.55);
         if (Math.hypot(nr.px - nx, nr.pz - nz) > 1) c.heading = Math.atan2(nr.px - nx, nr.pz - nz);
-        void ang;
       }
       c.speed = 0;
       this.stuckT = 0;
@@ -511,7 +754,7 @@ export class AdventureV4Engine {
     }
     c.x = nx; c.z = nz;
 
-    // 5) 점프
+    // 5) 점프 — 점프 중에도 속도·방향(조향)은 그대로 자연스럽게 유지
     if (!c.onGround) {
       c.jumpY += c.vy * dt;
       c.vy -= CAR.gravity * dt;
@@ -522,10 +765,16 @@ export class AdventureV4Engine {
       }
     }
 
-    // 6) 주행 중 흙먼지
-    if (c.onGround && Math.abs(c.speed) > 250 && Math.random() < dt * 14) {
-      this._spawnDust(c.x - Math.sin(c.heading) * 26, c.z - Math.cos(c.heading) * 26, 1, 0.5);
-    }
+    // 6) 표면 판정 · 타이어 자국 · 흙먼지 · 해변 물보라
+    const nrSurf = nearestRoad(c.x, c.z);
+    const onRoad = !!(nrSurf.road && nrSurf.dist <= nrSurf.half);
+    let surface;
+    if (onRoad) surface = nrSurf.kind === 'asphalt' ? 'asphalt' : nrSurf.kind === 'boardwalk' ? 'boardwalk' : 'dirt';
+    else if (c.x > shoreX(c.z) - 165) surface = 'sand';
+    else surface = 'grass';
+    this.surface = surface;
+    this.onBridge = !!(nrSurf.road === 'north' && nrSurf.dist <= nrSurf.half && Math.abs(c.x - 900) < 100 && Math.abs(c.z - 400) < 62);
+    this._updateSurfaceFx(dt, surface, nrSurf, fwd || back);
 
     // 7) 안전 위치 기록 (도로 위 + 충돌 없음)
     this.safeTimer += dt;
@@ -537,7 +786,7 @@ export class AdventureV4Engine {
       }
     }
 
-    // 8) 별 획득
+    // 8) 별 획득 + 별 10개 축하 보상 연출
     for (const s of this.stars) {
       if (s.collected) continue;
       if (Math.hypot(c.x - s.x, c.z - s.z) < STAR_RADIUS) {
@@ -548,33 +797,66 @@ export class AdventureV4Engine {
         const count = this.collected.size;
         this.onEvent('star', { id: s.id, count, total: STAR_TOTAL });
         this._saveProgress(1);
+        if (count >= STAR_TOTAL && !this.celebrated) this._startCelebration();
       }
     }
     if (this.burstActive > 0) this.burstActive = Math.max(0, this.burstActive - dt * 1.4);
 
-    // 9) 공룡들
-    for (const d of this.dinos) {
+    // 8-b) 숨은 공룡 알 (톡톡 흔들 → 깨짐 → 아기 공룡 인사)
+    this._updateEggs(dt);
+
+    // 8-c) 탐험 구역 기록 (미니맵 방문 표시)
+    const zNow = zoneFor(c.x, c.z);
+    if (zNow && zNow.id !== this._lastZoneId) {
+      this._lastZoneId = zNow.id;
+      if (!this.visitedZones.has(zNow.id)) {
+        this.visitedZones.add(zNow.id);
+        this.zoneEvents++;
+        this.onEvent('zone', { id: zNow.id, name: zNow.name, emoji: zNow.emoji, visited: this.visitedZones.size, total: ZONE_TOTAL });
+        this._saveProgress();
+      }
+    }
+
+    // 8-d) 건물 앞 반응 구역 (진입 → 안내 배지 + 자동 상호작용, 탭/경적도 반응)
+    const bz = this._zoneBuilding();
+    const bzId = bz ? bz.id : null;
+    if (bzId !== this.buildingZone) {
+      this.buildingZone = bzId;
+      if (bz) {
+        this.onEvent('buildingZone', { id: bz.id, enter: true, name: bz.name, emoji: bz.emoji, badge: bz.interact.badge, kind: bz.interact.kind });
+        this.interactBuilding(bz.id, 'near');
+      } else {
+        this.onEvent('buildingZone', { id: null, enter: false });
+      }
+    }
+
+    // 9) 공룡들 (가까운 공룡이 마지막에 인사하도록 먼 순서로 처리)
+    const dOrder = this.dinos.map((d) => ({ d, dist: Math.hypot(c.x - d.x, c.z - d.z) })).sort((a, b) => b.dist - a.dist);
+    for (const { d, dist: distCar } of dOrder) {
       const def = d.def;
-      const distCar = Math.hypot(c.x - d.x, c.z - d.z);
       if (d.greetCooldown > 0) d.greetCooldown = Math.max(0, d.greetCooldown - dt);
 
       if (d.greetT > 0) {
-        // 인사 중: 차 쪽 바라보기 + 깡총 + 하트
+        // 인사 중: 차 쪽 바라보기 + 8종 고유 인사 동작(greetStyle) + 하트
         d.greetElapsed += dt;
         d.greetT = Math.max(0, d.greetT - dt);
         d.state = 'greet';
+        d.bubbleDrawn = false;
         this._faceCar(d);
+        d.pose = greetPoseFor(def.greetStyle, d.greetElapsed);
         const beats = [0.06, 0.78, 1.5, 2.15];
         while (d.heartsSpawned < beats.length && d.greetElapsed >= beats[d.heartsSpawned]) {
-          this._spawnHeart(d.x, d.z, def.h + (def.mode === 'glb' ? 0.55 : 0.7) * (def.mode === 'glb' ? 1 : 1));
+          this._spawnHeart(d.x, d.z, def.h * (def.mode === 'glb' ? 0.86 : 0.82));
           d.heartsSpawned++;
         }
         if (d.greetT <= 0) {
           d.state = 'idle';
           d.greetCooldown = GREET_COOLDOWN;
+          d.pose = { extraY: 0, rot: 0, scaleX: 1, scaleY: 1, shiftX: 0, shiftZ: 0, spinFlip: false };
           this.onEvent('greetEnd', { id: def.id });
         }
       } else {
+        if (d.pose && d.pose.extraY) d.pose = { extraY: 0, rot: 0, scaleX: 1, scaleY: 1, shiftX: 0, shiftZ: 0, spinFlip: false };
         // 접근하면 쳐다보기
         if (distCar < def.lookRadius) {
           this._faceCar(d);
@@ -585,7 +867,6 @@ export class AdventureV4Engine {
           const tIdle = this.time * 0.42 + d.phase;
           d.x = d.hx + Math.sin(tIdle) * WANDER_RADIUS * 0.7;
           d.z = d.hz + Math.sin(tIdle * 0.77 + 1.1) * WANDER_RADIUS * 0.45;
-          // 가끔 좌우로 천천히 둘러봄 (2D 스프라이트는 플립, GLB 는 각도)
           if (def.mode === 'sprite') {
             const lookFlip = Math.sin(this.time * 0.21 + d.phase * 2.7) > -0.2;
             d.flip = lookFlip;
@@ -595,7 +876,7 @@ export class AdventureV4Engine {
             d.angleIdx = Math.round(normAngle(base + osc) / (TAU / 8)) & 7;
           }
         }
-        // 가까이 가거나 경적을 울리면 인사!
+        // 가까이 가면 인사!
         if (distCar < def.greetRadius && d.greetCooldown <= 0) this._triggerGreet(d, 'near');
       }
       if (d.flash > 0) d.flash = Math.max(0, d.flash - dt);
@@ -613,10 +894,20 @@ export class AdventureV4Engine {
       else if (p.type === 'dust') { p.vy -= 40 * dt; p.size += dt * 22; }
       else if (p.type === 'spark') { p.vy -= 240 * dt; p.vx *= (1 - dt * 1.2); p.vz *= (1 - dt * 1.2); }
       else if (p.type === 'mist') { p.y += dt * 14; p.x += dt * 16; }
+      else if (p.type === 'bandaid') { p.vy -= 60 * dt; p.vx *= (1 - dt * 0.8); p.rot += dt * 1.5; }
+      else if (p.type === 'water') { p.vy -= 520 * dt; p.vx *= (1 - dt * 0.6); p.vz *= (1 - dt * 0.6); }
     }
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i]; r.life += dt;
       if (r.life >= r.maxLife) this.rings.splice(i, 1);
+    }
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const r = this.ripples[i]; r.life += dt;
+      if (r.life >= r.maxLife) this.ripples.splice(i, 1);
+    }
+    for (let i = this.tireTracks.length - 1; i >= 0; i--) {
+      const t = this.tireTracks[i]; t.life += dt;
+      if (t.life >= t.maxLife) this.tireTracks.splice(i, 1);
     }
     // 폭포 안개 (L5 전경 파티클)
     this.mistT += dt;
@@ -627,8 +918,11 @@ export class AdventureV4Engine {
         vx: 10 + Math.random() * 20, vz: -10 + Math.random() * 20, vy: 16 + Math.random() * 24,
         life: 0, maxLife: 1.1 + Math.random() * 0.7, size: 16 + Math.random() * 18,
       });
-      if (this.particles.length > 180) this.particles.shift();
     }
+    if (this.particles.length > 220) this.particles.splice(0, this.particles.length - 220);
+
+    // 10-b) 별 10개 축하 연출 (폭죽 + 별비)
+    this._updateCelebration(dt);
 
     // 11) 카메라 (부드러운 추적 + 이동 방향 살짝 앞서)
     this._updateCamera(dt, true);
@@ -643,6 +937,162 @@ export class AdventureV4Engine {
     if (this.saveTimer > 2.2) {
       this.saveTimer = 0;
       this._saveProgress();
+    }
+  }
+
+  // ---------- 표면 효과: 타이어 자국(페이드 아웃) · 흙먼지 · 해변 물보라 ----------
+  _updateSurfaceFx(dt, surface, nrSurf, pressing) {
+    const c = this.car;
+    const spd = Math.abs(c.speed);
+    // 타이어 자국: 갈색 탐험 산책로(흙길) + 잔디 (아스팔트·판자·모래에는 안 남김)
+    const tracking = c.onGround && spd > 55 && (surface === 'dirt' || surface === 'grass');
+    if (tracking) {
+      this.trackTimer -= dt;
+      if (this.trackTimer <= 0) {
+        this.trackTimer = 0.065;
+        const bx = c.x - Math.sin(c.heading) * 16;
+        const bz = c.z - Math.cos(c.heading) * 16;
+        const px = Math.cos(c.heading), pz = -Math.sin(c.heading);
+        for (const side of [-1, 1]) {
+          this.tireTracks.push({
+            x: bx + px * side * 14, z: bz + pz * side * 14, rot: c.heading, life: 0, maxLife: 5.2, w: surface === 'dirt' ? 7 : 6,
+          });
+          this.tireTrackTotal++;
+        }
+        if (this.tireTracks.length > 220) this.tireTracks.splice(0, this.tireTracks.length - 220);
+      }
+      if (Math.random() < dt * (surface === 'dirt' ? 22 : 12)) {
+        this._spawnDust(c.x - Math.sin(c.heading) * 24, c.z - Math.cos(c.heading) * 24, 1, 0.55);
+      }
+    } else {
+      this.trackTimer = 0;
+    }
+    // 해변 물보라: 모래사장 물가 부근을 달리면 물보라 + 물결 파동
+    const seaX = shoreX(c.z);
+    if (c.onGround && spd > 80 && c.x > seaX - 150 && c.x < seaX - WORLD.seaMargin + 3) {
+      this.splashTimer = (this.splashTimer || 0) - dt;
+      if (this.splashTimer <= 0) {
+        this.splashTimer = 0.05;
+        this._spawnSplash(c.x + 10, c.z + (Math.random() - 0.5) * 12);
+        this.splashCount++;
+        this.ripples.push({
+          x: seaX + 14 + Math.random() * 26, z: c.z + (Math.random() - 0.5) * 34,
+          life: 0, maxLife: 0.9 + Math.random() * 0.5, r0: 8, r1: 42 + Math.random() * 14,
+        });
+        if (this.ripples.length > 40) this.ripples.splice(0, this.ripples.length - 40);
+      }
+    } else {
+      this.splashTimer = 0;
+    }
+    void nrSurf; void pressing;
+  }
+
+  // ---------- 숨은 공룡 알 ----------
+  _updateEggs(dt) {
+    const c = this.car;
+    for (const e of this.eggs) {
+      if (e.hatched) continue;
+      const dist = Math.hypot(c.x - e.x, c.z - e.z);
+      if (dist < EGG_RADIUS) {
+        if (e.wobbleT <= 0) { e.wobbleT = 0.0001; this.eggWobbles++; this.onEvent('eggWobble', { id: e.id }); }
+        e.wobbleT += dt;
+        if (e.wobbleT >= EGG_WOBBLE_TIME) this._hatchEgg(e);
+      }
+    }
+  }
+  _hatchEgg(e) {
+    if (e.hatched) return;
+    e.hatched = true;
+    e.wobbleT = EGG_WOBBLE_TIME + 1;
+    this.hatchedEggs.add(e.id);
+    this.eggHatchCount++;
+    this._spawnStarBurst(e.x, e.z, 30);
+    for (let i = 0; i < 8; i++) this._spawnHeart(e.x, e.z, 40 + Math.random() * 40);
+    for (let i = 0; i < 18; i++) this._spawnSpark(e.x + (Math.random() - 0.5) * 50, e.z + (Math.random() - 0.5) * 26, 20 + Math.random() * 60, i % 3 === 0 ? e.shell : '#ffe58a', 10);
+    this.rings.push({ x: e.x, z: e.z, y: 10, life: 0, maxLife: 0.8, r0: 24, r1: 170, color: '#ffe58a' });
+    try { this.sound.ding(); } catch (_) { /* noop */ }
+    try {
+      if (!this.muted && this.voiceAudio) {
+        const src = './assets/audio/' + e.voiceKey + '.mp3';
+        if (!this.voiceAudio.src.endsWith(src.slice(1))) this.voiceAudio.src = src;
+        try { this.voiceAudio.currentTime = 0; } catch (_) { /* noop */ }
+        const p = this.voiceAudio.play();
+        if (p && p.then) p.then(() => {}).catch(() => {});
+      }
+    } catch (_) { /* noop */ }
+    this.onEvent('egg', { id: e.id, baby: e.baby, emoji: e.emoji, line: e.line, count: this.hatchedEggs.size, total: EGGS.length, x: e.x, z: e.z });
+    this._saveProgress();
+  }
+
+  // ---------- 별 10개 축하 보상 연출 ----------
+  _startCelebration() {
+    this.celebrated = true;
+    this.celebrateCount++;
+    this.celebrating = CELEBRATE_TIME;
+    this.celebrateT = 0;
+    this.celebrateBurstT = 0;
+    this.celebrateVoicePlayed = false;
+    this.celebrateParticles = [];
+    this.lastCelebrate = {
+      at: Date.now(), count: this.collected.size, total: STAR_TOTAL,
+      praise: '시안아, 정말 멋지게 해냈어! 🎉', fanfare: true,
+    };
+    try { this.sound.fanfare(); } catch (_) { /* noop */ }
+    this.fanfareCount++;
+    try {
+      if (!this.muted && this.celebrateAudio) {
+        try { this.celebrateAudio.currentTime = 0; } catch (_) { /* noop */ }
+        const p = this.celebrateAudio.play();
+        if (p && p.then) p.then(() => {}).catch(() => {});
+        this.celebrateVoicePlayed = true;
+      }
+    } catch (_) { this.celebrateVoicePlayed = false; }
+    this._spawnFireworkBurst();
+    this._spawnFireworkBurst();
+    this._saveProgress();
+    this.onEvent('celebrate', { count: this.collected.size, total: STAR_TOTAL, praise: this.lastCelebrate.praise, voice: './assets/audio/celebrate.mp3', voicePlayed: this.celebrateVoicePlayed });
+  }
+  _spawnFireworkBurst() {
+    const w = this.cssW, h = this.cssH;
+    const colors = ['#ff6b6b', '#ffd23f', '#6bd4ff', '#8ee06b', '#d39bff', '#ff9bc8', '#fff3a0', '#7fffd4'];
+    const cx = w * (0.14 + Math.random() * 0.72), cy = h * (0.12 + Math.random() * 0.55);
+    const n = 26 + Math.floor(Math.random() * 10);
+    const col = colors[Math.floor(Math.random() * colors.length)];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + Math.random() * 0.2;
+      const sp = 120 + Math.random() * 180;
+      this.celebrateParticles.push({
+        type: 'fw', x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0, maxLife: 0.8 + Math.random() * 0.6,
+        size: 3 + Math.random() * 4, color: i % 3 === 0 ? '#ffffff' : col,
+      });
+    }
+  }
+  _updateCelebration(dt) {
+    // 별비(반짝이는 별이 화면 가득 떨어짐)
+    if (this.celebrating > 0) {
+      this.celebrating = Math.max(0, this.celebrating - dt);
+      this.celebrateT += dt;
+      this.celebrateBurstT -= dt;
+      if (this.celebrateBurstT <= 0) {
+        this.celebrateBurstT = 0.26;
+        this._spawnFireworkBurst();
+      }
+      for (let i = 0; i < 2; i++) {
+        this.celebrateParticles.push({
+          type: 'rainstar', x: Math.random() * this.cssW, y: -20, vx: (Math.random() - 0.5) * 40, vy: 120 + Math.random() * 120,
+          life: 0, maxLife: 2.4 + Math.random() * 1.2, size: 12 + Math.random() * 12,
+          color: ['#ffe066', '#fff6c2', '#ffb3d1', '#9fe6ff'][Math.floor(Math.random() * 4)], rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 4,
+        });
+      }
+      if (this.celebrateParticles.length > 420) this.celebrateParticles.splice(0, this.celebrateParticles.length - 420);
+    }
+    for (let i = this.celebrateParticles.length - 1; i >= 0; i--) {
+      const p = this.celebrateParticles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) { this.celebrateParticles.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.type === 'fw') { p.vy += 190 * dt; p.vx *= (1 - dt * 0.9); p.vy *= (1 - dt * 0.4); }
+      else if (p.type === 'rainstar') { p.rot += (p.vr || 2) * dt; }
     }
   }
 
@@ -728,13 +1178,14 @@ export class AdventureV4Engine {
         const bx = -(cam.x * 0.35 * zoom);
         const by = horizonY - bgH + 8 * zoom;
         ctx.drawImage(far, bx, by, bgW, bgH);
-        // 지평선 안개 그라데이션으로 지형과 부드럽게 연결
-        const haze = ctx.createLinearGradient(0, horizonY - 60, 0, horizonY + 30);
+        // 지평선 안개 그라데이션으로 지형과 부드럽게 연결 (v4.1: 잔디빛으로 자연스럽게 이어지게)
+        const haze = ctx.createLinearGradient(0, horizonY - 44, 0, horizonY + 34);
         haze.addColorStop(0, 'rgba(255,246,224,0)');
-        haze.addColorStop(0.75, 'rgba(255,246,224,0.55)');
-        haze.addColorStop(1, 'rgba(255,246,224,0.9)');
+        haze.addColorStop(0.55, 'rgba(196,226,170,0.5)');
+        haze.addColorStop(0.82, 'rgba(142,212,112,0.82)');
+        haze.addColorStop(1, 'rgba(134,209,104,0.94)');
         ctx.fillStyle = haze;
-        ctx.fillRect(0, horizonY - 60, w, 90);
+        ctx.fillRect(0, horizonY - 44, w, 80);
       }
     }
 
@@ -762,59 +1213,74 @@ export class AdventureV4Engine {
     }
     // 지형 위 동적 물결/반짝임 (L2, 1.0x)
     this._drawWaterFx(ctx, vz0, vz1);
+    // v4.1: 지면 레이어 — 나무다리 · 꽃(지면 장식) · 공룡 발자국 힌트 · 타이어 자국 · 해변 물결 파문
+    this._drawGroundLayer(ctx, vx0, vx1, vz0, vz1);
 
     if (this.overview) {
       this._drawOverviewWorld(ctx);
     } else {
+      this.fadedProps = [];
       // ---------- 접지 그림자 + Y-정렬 오브젝트 (L3 + L4) ----------
       const items = [];
       // 건물
       for (const b of BUILDINGS) {
         if (b.x > vx0 && b.x < vx1 && b.z > vz0 && b.z < vz1) items.push({ kind: 'building', ref: b, sortY: b.z });
       }
-      // 소품
+      // 소품 (나무다리·꽃은 지면 레이어에서 먼저 그렸으므로 제외 · 발밑 앵커 p.z 기준 Y-정렬)
       for (const p of PROPS) {
-        if (p.x > vx0 - 120 && p.x < vx1 + 120 && p.z > vz0 - 60 && p.z < vz1 + 260) items.push({ kind: 'prop', ref: p, sortY: p.z });
+        if (p.kind === 'bridge' || p.kind === 'flowers') continue;
+        if (p.x > vx0 - 160 && p.x < vx1 + 160 && p.z > vz0 - 60 && p.z < vz1 + 300) items.push({ kind: 'prop', ref: p, sortY: p.z });
+      }
+      // 숨은 공룡 알
+      for (const e of this.eggs) {
+        if (e.x > vx0 && e.x < vx1 && e.z > vz0 && e.z < vz1) items.push({ kind: 'egg', ref: e, sortY: e.z });
       }
       // 별
       for (const s of this.stars) {
         if (!s.collected && s.x > vx0 && s.x < vx1 && s.z > vz0 && s.z < vz1) items.push({ kind: 'star', ref: s, sortY: s.z });
       }
-      // 공룡 (GLB 2종은 L4 레이어를 같은 Y-정렬 큐에 넣어 깊이감 유지)
+      // 공룡 (GLB 2종은 같은 Y-정렬 큐 — 발밑 d.z 기준)
       for (const d of this.dinos) {
-        if (d.x > vx0 - 260 && d.x < vx1 + 260 && d.z > vz0 - 100 && d.z < vz1 + 420) items.push({ kind: 'dino', ref: d, sortY: d.z + (d.def.mode === 'glb' ? 0 : 2) });
+        if (d.x > vx0 - 300 && d.x < vx1 + 300 && d.z > vz0 - 100 && d.z < vz1 + 460) items.push({ kind: 'dino', ref: d, sortY: d.z });
       }
-      // 탐험차
+      // 탐험차 — 스프라이트 발밑(바닥) 앵커 c.z + CAR.sortAnchor 기준
       const c = this.car;
-      if (c.x > vx0 && c.x < vx1 && c.z > vz0 && c.z < vz1) items.push({ kind: 'car', ref: c, sortY: c.z + 26 });
+      if (c.x > vx0 - 120 && c.x < vx1 + 120 && c.z > vz0 - 160 && c.z < vz1 + 120) items.push({ kind: 'car', ref: c, sortY: c.z + CAR.sortAnchor });
 
-      // 그림자 먼저 (차는 점프 높이에 따라 축소)
+      // 그림자 먼저 (부드러운 타원 그림자 · 차는 점프 높이에 따라 축소)
       this._drawShadows(ctx, items);
 
       items.sort((a, b) => a.sortY - b.sortY);
       for (const it of items) {
         if (it.kind === 'building') this._drawBuilding(ctx, it.ref);
         else if (it.kind === 'prop') this._drawProp(ctx, it.ref);
+        else if (it.kind === 'egg') this._drawEgg(ctx, it.ref);
         else if (it.kind === 'star') this._drawStar(ctx, it.ref);
         else if (it.kind === 'dino') this._drawDino(ctx, it.ref);
         else if (it.kind === 'car') this._drawCar(ctx, it.ref);
       }
-      // 건물 이름표 (가장 위 레이어, 반투명)
-      for (const b of BUILDINGS) {
-        if (b.x > vx0 && b.x < vx1 && b.z > vz0 && b.z < vz1) {
-          // 차가 건물 앞에 바짝 붙어 있으면 이름표가 차를 가리지 않게 잠시 숨김
-          if (Math.hypot(this.car.x - b.x, this.car.z - (b.z + b.hit.dz)) > b.hit.r + 150) {
-            this._drawLabel(ctx, b.x, b.z - b.h - 20, `${b.emoji} ${b.name}`);
+      // 건물 이름표 (가장 위 레이어, 반투명) — 전체 보기(overview)에서는 이름표를 그리지 않음
+      if (!this.overview) {
+        for (const b of BUILDINGS) {
+          if (b.x > vx0 && b.x < vx1 && b.z > vz0 && b.z < vz1) {
+            // 차가 건물 앞에 바짝 붙어 있으면 이름표가 차를 가리지 않게 잠시 숨김
+            const reach = Math.hypot(b.hit.hw, b.hit.hh);
+            if (Math.hypot(this.car.x - (b.x + b.hit.dx), this.car.z - (b.z + b.hit.dz)) > reach + 150) {
+              this._drawLabel(ctx, b.x, b.z - b.h - 20, `${b.emoji} ${b.name}`);
+            }
           }
         }
       }
       // 파티클 (L5, 월드 좌표)
       this._drawWorldParticles(ctx);
+      // v4.1: 디버그 모드에서만 충돌 영역 표시 (실제 플레이에서는 완전 숨김)
+      if (this.debug) this._drawDebugOverlay(ctx, vx0, vx1, vz0, vz1);
     }
     ctx.restore();
 
-    // ---------- L5 전경: 화면 좌표 벚꽃 꽃잎 ----------
+    // ---------- L5 전경: 화면 좌표 벚꽃 꽃잎 + 별 10개 축하 폭죽/별비 ----------
     this._drawPetals(ctx, w, h);
+    this._drawCelebration(ctx, w, h);
 
     // ---------- 안개/비네트 (선택) : 없음 ----------
   }
@@ -877,31 +1343,123 @@ export class AdventureV4Engine {
     ctx.restore();
   }
 
-  _drawShadows(ctx, items) {
+  // v4.1: 지면 레이어 — 나무다리 · 꽃 · 공룡 발자국 힌트 · 타이어 자국 · 해변 물결 파문 · 깨진 껍데기
+  _drawGroundLayer(ctx, vx0, vx1, vz0, vz1) {
+    const t = this.time;
+    // 1) 나무다리: 도로가 강을 건너는 교차점에 도로 방향으로 딱 맞춰 먼저 그림 (차·공룡이 달 위에 그려짐)
+    const bridge = PROPS.find((p) => p.kind === 'bridge');
+    if (bridge) {
+      const k = PROP_KINDS.bridge;
+      this._drawSprite(ctx, this.images.bridge, bridge.x, bridge.z, k.h, { rot: bridge.rot || 0 });
+    }
+    // 2) 꽃: 낮은 지면 장식이라 항상 오브젝트 아래 레이어 (차를 가리지 않음)
+    for (const p of PROPS) {
+      if (p.kind !== 'flowers') continue;
+      if (p.x < vx0 - 120 || p.x > vx1 + 120 || p.z < vz0 - 40 || p.z > vz1 + 120) continue;
+      const k = PROP_KINDS.flowers;
+      const sway = Math.sin(t * 1.3 + p.x * 0.012 + p.z * 0.01) * 0.012;
+      this._drawSprite(ctx, this.images.flowers, p.x, p.z, k.h, { rot: sway });
+    }
+    // 3) 숨은 공룡 알 발자국 힌트 (큰 발자국 3발가락)
+    for (const e of this.eggs) {
+      if (e.x < vx0 - 300 || e.x > vx1 + 300 || e.z < vz0 - 300 || e.z > vz1 + 300) continue;
+      for (const f of e.footprints) {
+        ctx.save();
+        ctx.translate(f.x, f.z);
+        ctx.rotate(f.rot);
+        ctx.globalAlpha = e.hatched ? 0.16 : 0.4;
+        ctx.fillStyle = e.hatched ? '#7a5a34' : '#5e4222';
+        const s = f.size;
+        ctx.beginPath(); ctx.ellipse(0, 0, s * 0.42, s * 0.6, 0, 0, TAU); ctx.fill();
+        for (const [dx, dy, rr] of [[-0.42, -0.72, 0.22], [0, -0.86, 0.24], [0.42, -0.72, 0.22]]) {
+          ctx.beginPath(); ctx.ellipse(dx * s, dy * s, rr * s, rr * s * 1.15, 0, 0, TAU); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+    // 4) 타이어 자국 (페이드 아웃 · 갈색 산책로/잔디 주행)
     ctx.save();
-    ctx.fillStyle = 'rgba(30, 60, 30, 0.2)';
+    ctx.lineCap = 'round';
+    for (const tr of this.tireTracks) {
+      if (tr.x < vx0 - 40 || tr.x > vx1 + 40 || tr.z < vz0 - 40 || tr.z > vz1 + 40) continue;
+      const k = tr.life / tr.maxLife;
+      const a = (1 - k) * (1 - k) * 0.34;
+      const dx = Math.sin(tr.rot) * 7, dz = Math.cos(tr.rot) * 7;
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = this.surface === 'grass' ? '#3d5a2b' : '#6d4a24';
+      ctx.lineWidth = tr.w * (1 - k * 0.35);
+      ctx.beginPath();
+      ctx.moveTo(tr.x - dx, tr.z - dz); ctx.lineTo(tr.x + dx, tr.z + dz); ctx.stroke();
+    }
+    ctx.restore();
+    // 5) 해변 물결 파문 (물보라가 떨어지는 물가)
+    ctx.save();
+    for (const rp of this.ripples) {
+      if (rp.x < vx0 - 60 || rp.x > vx1 + 60 || rp.z < vz0 - 60 || rp.z > vz1 + 60) continue;
+      const k = rp.life / rp.maxLife;
+      const rad = lerp(rp.r0, rp.r1, 1 - Math.pow(1 - k, 2));
+      ctx.globalAlpha = (1 - k) * 0.85;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.ellipse(rp.x, rp.z, rad, rad * 0.46, 0, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = (1 - k) * 0.5;
+      ctx.strokeStyle = '#bff0ff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(rp.x, rp.z, rad * 0.62, rad * 0.28, 0, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+    // 6) 깨진 껍데기 조각
+    for (const e of this.eggs) {
+      if (!e.hatched) continue;
+      if (e.x < vx0 - 60 || e.x > vx1 + 60 || e.z < vz0 - 60 || e.z > vz1 + 60) continue;
+      ctx.save();
+      ctx.translate(e.x, e.z);
+      ctx.globalAlpha = 0.9;
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * 20, 0); ctx.rotate(side * 0.32);
+        ctx.fillStyle = '#fff4dc'; ctx.strokeStyle = '#c9b48a'; ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-16, 0); ctx.lineTo(-10, -10); ctx.lineTo(-3, -3); ctx.lineTo(5, -11); ctx.lineTo(13, -2); ctx.lineTo(16, 6);
+        ctx.quadraticCurveTo(0, 16, -16, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawShadows(ctx, items) {
+    if (!this.shadowSprite) return;
+    this.shadowDrawCount = (this.shadowDrawCount || 0) + items.length;
+    ctx.save();
     for (const it of items) {
-      let x, z, rx, rz, a = 0.22;
+      let x, z, rx, rz, a = 0.6;
       if (it.kind === 'building') {
-        const b = it.ref; x = b.x + b.hit.dx; z = b.z + b.hit.dz + 22; rx = b.hit.r * 0.95; rz = b.hit.r * 0.36;
+        const b = it.ref; x = b.x + b.hit.dx; z = b.z + b.hit.dz + 14;
+        rx = b.hit.hw + 46; rz = Math.max(34, b.hit.hh * 1.15 + 20); a = 0.62;
       } else if (it.kind === 'prop') {
         const p = it.ref; const k = PROP_KINDS[p.kind]; if (!k) continue;
-        x = p.x; z = p.z - 2;
         if (p.kind === 'fence' || p.kind === 'bridge') continue;
-        rx = Math.max(18, k.h * 0.24); rz = Math.max(7, k.h * 0.085);
-        if (k.r > 0) { rx = Math.min(rx, k.r * 1.35); }
+        x = p.x; z = p.z - 2;
+        const img = this.images[p.kind];
+        const asp = img ? img.naturalWidth / img.naturalHeight : 1.0;
+        if (p.kind === 'rock') { rx = k.hit.r * 1.75; rz = k.hit.r * 0.8; }
+        else if (p.kind === 'cave' || p.kind === 'waterfall') { rx = k.h * asp * 0.42; rz = k.h * 0.11; a = 0.42; }
+        else if (p.kind === 'bush') { rx = k.h * asp * 0.48; rz = k.h * 0.2; }
+        else { rx = k.h * asp * 0.42; rz = k.h * 0.14; }
       } else if (it.kind === 'dino') {
-        const d = it.ref; x = d.x; z = d.z + 4; rx = d.def.h * (d.def.id === 'brachio' ? 0.34 : 0.3); rz = d.def.h * 0.095;
-        if (d.def.hover) a = 0.16;
+        const d = it.ref; x = d.x; z = d.z + 4;
+        const asp = SCALE.dinoAspect[d.def.id] || 1;
+        rx = d.def.h * asp * 0.42; rz = Math.max(14, d.def.h * 0.115);
+        if (d.def.hover) a = 0.36;
       } else if (it.kind === 'car') {
-        const c = it.ref; x = c.x; z = c.z + 8;
+        const c = it.ref; x = c.x; z = c.z + 10;
         const shrink = clamp(1 - c.jumpY / 420, 0.42, 1);
-        rx = 74 * shrink; rz = 26 * shrink; a = 0.3 * shrink;
+        rx = 84 * shrink; rz = 32 * shrink; a = 0.78 * shrink;
+      } else if (it.kind === 'egg') {
+        const e = it.ref; if (e.hatched) continue;
+        x = e.x; z = e.z + 2; rx = 28; rz = 12; a = 0.5;
       } else continue;
       ctx.globalAlpha = a;
-      ctx.beginPath();
-      ctx.ellipse(x, z, rx, rz, 0, 0, TAU);
-      ctx.fill();
+      ctx.drawImage(this.shadowSprite, x - rx, z - rz, rx * 2, rz * 2);
     }
     ctx.restore();
   }
@@ -924,6 +1482,23 @@ export class AdventureV4Engine {
     this._drawSprite(ctx, img, b.x, b.z, b.h);
   }
 
+  // v4.1: 차가 나무 캐노피 뒤(북쪽)에 가려질 때 나무를 살짝 반투명으로 (시야 확보)
+  _canopyAlpha(p, k) {
+    if (this.overview || !k.canopy) return 1;
+    const c = this.car;
+    if (c.z >= p.z) return 1; // 차가 나무 앞(남쪽)이면 그대로
+    const img = this.images[p.kind]; if (!img) return 1;
+    const w = k.h * (img.naturalWidth / img.naturalHeight);
+    const top = p.z - k.h;
+    const overlapX = Math.abs(c.x - p.x) < w * 0.5 + 72;
+    const overlapZ = c.z > top + 6 && c.z - 158 < p.z;
+    if (overlapX && overlapZ) {
+      if (this.fadedProps && !this.fadedProps.includes(p.id)) this.fadedProps.push(p.id);
+      return 0.42;
+    }
+    return 1;
+  }
+
   _drawProp(ctx, p) {
     const k = PROP_KINDS[p.kind];
     if (!k) return;
@@ -933,16 +1508,69 @@ export class AdventureV4Engine {
       this._drawSprite(ctx, img, p.x, p.z, k.h, { rot: p.rot || 0 });
       return;
     }
-    if (p.kind === 'bridge') {
-      // 나무다리: 살짝 떠 보이는 아치라 접지 그림자 없이 그림
-      this._drawSprite(ctx, img, p.x, p.z, k.h);
-      return;
-    }
+    if (p.kind === 'bridge') return; // 지면 레이어에서 먼저 그림
     let sway = 0;
-    if (p.kind === 'tree_sakura' || p.kind === 'tree_green' || p.kind === 'tree_palm' || p.kind === 'flowers' || p.kind === 'bush') {
+    if (p.kind === 'tree_sakura' || p.kind === 'tree_green' || p.kind === 'tree_palm' || p.kind === 'bush') {
       sway = Math.sin(this.time * 1.3 + p.x * 0.012 + p.z * 0.01) * 0.012; // 아주 살짝 바람에 흔들림
     }
-    this._drawSprite(ctx, img, p.x, p.z, k.h, { rot: sway });
+    const alpha = this._canopyAlpha(p, k);
+    this._drawSprite(ctx, img, p.x, p.z, k.h, { rot: sway, alpha });
+  }
+
+  // v4.1: 숨은 공룡 알 — 톡톡 흔들리다 깨지는 연출
+  _drawEgg(ctx, e) {
+    if (e.hatched) return; // 깨진 껍데기는 지면 레이어에 그림
+    const t = this.time;
+    const w = e.wobbleT > 0 ? Math.min(1, e.wobbleT / EGG_WOBBLE_TIME) : 0;
+    const bob = Math.sin(t * 2.1 + e.x) * 3;
+    const wobRot = w > 0 ? Math.sin(e.wobbleT * 26) * 0.24 * w : 0;
+    const hop = w > 0 ? Math.abs(Math.sin(e.wobbleT * 13)) * 7 * w : 0;
+    const cx = e.x, cy = e.z - 28 - bob - hop;
+    ctx.save();
+    // 달콤한 빛무리
+    const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 56);
+    glow.addColorStop(0, 'rgba(255,246,190,0.75)');
+    glow.addColorStop(1, 'rgba(255,246,190,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, 56, 0, TAU); ctx.fill();
+    ctx.translate(cx, cy + 28);
+    ctx.rotate(wobRot);
+    ctx.scale(1 + w * 0.05, 1 - w * 0.03);
+    // 알몸통 (달걀 모양)
+    const bodyGrad = ctx.createLinearGradient(0, -62, 0, 0);
+    bodyGrad.addColorStop(0, '#fffdf4'); bodyGrad.addColorStop(0.6, '#fff1d2'); bodyGrad.addColorStop(1, '#ecd3a2');
+    ctx.beginPath();
+    ctx.moveTo(0, -60);
+    ctx.bezierCurveTo(26, -58, 34, -26, 28, -4);
+    ctx.bezierCurveTo(24, 8, 12, 10, 0, 10);
+    ctx.bezierCurveTo(-12, 10, -24, 8, -28, -4);
+    ctx.bezierCurveTo(-34, -26, -26, -58, 0, -60);
+    ctx.closePath();
+    ctx.fillStyle = bodyGrad; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#c9a86a'; ctx.stroke();
+    // 알록달록 반점
+    for (const [dx, dy, rr, col] of [[-10, -40, 7, e.shell], [12, -26, 8, e.shell], [-14, -16, 6, '#ffd27a'], [6, -46, 5, '#ffd27a'], [16, -10, 5, e.shell]]) {
+      ctx.fillStyle = col; ctx.globalAlpha = 0.85;
+      ctx.beginPath(); ctx.ellipse(dx, dy, rr, rr * 0.8, 0.3, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // 금이 가기 시작하면 지그재그 균열
+    if (w > 0.45) {
+      ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = 2.6; ctx.lineJoin = 'round';
+      const crack = (w - 0.45) / 0.55;
+      ctx.beginPath();
+      ctx.moveTo(-18, -30); ctx.lineTo(-8, -24); ctx.lineTo(-12, -14); ctx.lineTo(0, -8); ctx.lineTo(2, -20); ctx.lineTo(12, -26);
+      if (crack > 0.5) { ctx.lineTo(20, -18); ctx.lineTo(14, -6); }
+      ctx.stroke();
+    }
+    ctx.restore();
+    // 반짝이
+    ctx.save();
+    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 4 + e.x);
+    ctx.fillStyle = '#fffbe0';
+    for (const [dx, dy, rr] of [[-30, -44, 4], [30, -34, 3], [16, -68, 3.4]]) {
+      ctx.beginPath(); ctx.arc(cx + dx, cy + dy, rr, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
   }
 
   _drawStar(ctx, s) {
@@ -989,31 +1617,34 @@ export class AdventureV4Engine {
     const breath = Math.sin(t * 2.0) * 0.022;
     let scaleY = 1 + breath, scaleX = 1 - breath * 0.7;
     let extraY = def.hover + Math.sin(t * 1.8) * (def.hover ? 7 : 0);
-    let rot = 0;
+    let rot = 0, shiftX = 0, shiftZ = 0, spinFlip = false;
     // 걷기 바운스 (대기 중 배회할 때)
     const wandering = (d.state === 'idle');
     const bounce = wandering ? Math.abs(Math.sin(t * 2.6)) * 6 : 0;
     extraY += bounce;
     if (wandering) rot = Math.sin(t * 2.6) * 0.035;
-    // 먹기/고개 까딱 (가끔 스스로)
     const peck = wandering ? Math.max(0, Math.sin(t * 0.55)) : 0;
     rot += peck * 0.03;
-    // 인사 깡총 (점점 높게 3~4번)
+    // v4.1: 인사 중 — 공룡 8종 각각 다른 인사 동작 (greetPoseFor)
     if (greet) {
-      const hop = Math.abs(Math.sin(ge * Math.PI * GREET_BOUNCE_HZ)) * (20 + 10 * Math.sin(ge * 1.2));
-      extraY += hop;
-      const st = Math.sin(ge * Math.PI * GREET_BOUNCE_HZ * 2) * 0.05;
-      scaleY = 1 + st; scaleX = 1 - st;
-      rot += Math.sin(ge * 9.4) * 0.05;
+      const pose = greetPoseFor(def.greetStyle, ge);
+      extraY += pose.extraY;
+      rot += pose.rot;
+      scaleX *= pose.scaleX;
+      scaleY *= pose.scaleY;
+      shiftX = pose.shiftX;
+      shiftZ = pose.shiftZ;
+      spinFlip = pose.spinFlip;
     }
+    const px = d.x + shiftX, pz = d.z + shiftZ;
     // 부드러운 하이라이트 (인사 중 살짝 밝아짐)
     if (greet) {
       ctx.save();
-      const glow = ctx.createRadialGradient(d.x, d.z - def.h * 0.45, 10, d.x, d.z - def.h * 0.45, def.h * 0.95);
+      const glow = ctx.createRadialGradient(px, pz - def.h * 0.45, 10, px, pz - def.h * 0.45, def.h * 0.95);
       glow.addColorStop(0, 'rgba(255,240,200,0.22)');
       glow.addColorStop(1, 'rgba(255,240,200,0)');
       ctx.fillStyle = glow;
-      ctx.beginPath(); ctx.arc(d.x, d.z - def.h * 0.45, def.h * 0.95, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(px, pz - def.h * 0.45, def.h * 0.95, 0, TAU); ctx.fill();
       ctx.restore();
     }
     if (def.mode === 'glb') {
@@ -1023,38 +1654,62 @@ export class AdventureV4Engine {
       if (meta && img) {
         const sc = def.h / meta.h;
         const drawW = meta.w * sc, drawH = meta.h * sc;
-        // 앵커(발밑 중심)를 (d.x, d.z) 에 맞춤 + 스쿼시/바운스는 발밑 기준
+        // 앵커(발밑 중심)를 (px, pz) 에 맞춤 + 스쿼시/바운스는 발밑 기준
         ctx.save();
-        ctx.translate(d.x, d.z - extraY);
+        ctx.translate(px, pz - extraY);
         ctx.rotate(rot);
-        ctx.scale(scaleX, scaleY);
+        ctx.scale(scaleX * (spinFlip ? -1 : 1), scaleY);
         ctx.drawImage(img, -meta.anchorX * sc, -meta.anchorY * sc, drawW, drawH);
         ctx.restore();
       } else {
         // 매니페스트 미로드 시 대체 타원
-        ctx.fillStyle = def.tint; ctx.beginPath(); ctx.ellipse(d.x, d.z - def.h * 0.4, def.h * 0.3, def.h * 0.4, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = def.tint; ctx.beginPath(); ctx.ellipse(px, pz - def.h * 0.4, def.h * 0.3, def.h * 0.4, 0, 0, TAU); ctx.fill();
       }
     } else {
       // ---------- L3: 2.5D 공룡 스프라이트 (좌우 플립) ----------
-      this._drawSprite(ctx, this.images[def.sprite], d.x, d.z, def.h, {
-        flip: d.flip, rot, extraY, scaleX, scaleY,
+      this._drawSprite(ctx, this.images[def.sprite], px, pz, def.h, {
+        flip: spinFlip ? !d.flip : d.flip, rot, extraY, scaleX, scaleY,
       });
     }
+    // 인사 중 말풍선 (공룡 고유 감탄사)
+    if (greet) {
+      this._drawSpeechBubble(ctx, px, pz - def.h - extraY - 12, def.greetShout || '안녕!', def.tint);
+      d.bubbleDrawn = true;
+    }
+  }
+
+  _drawSpeechBubble(ctx, x, y, text, tint = '#ffb3d1') {
+    this.bubbleDrawCount = (this.bubbleDrawCount || 0) + 1;
+    this.lastBubbleText = text;
+    ctx.save();
+    ctx.font = '900 20px "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(text).width + 28;
+    const h = 38;
+    const bob = Math.sin(this.time * 6) * 2;
+    const by = y - h + bob;
+    ctx.globalAlpha = 0.96;
+    roundRectPath(ctx, x - w / 2, by - h / 2, w, h, 19);
+    ctx.fillStyle = '#fffdf6'; ctx.fill();
+    ctx.lineWidth = 3.2; ctx.strokeStyle = tint; ctx.stroke();
+    // 말풍선 꼬리
+    ctx.beginPath();
+    ctx.moveTo(x - 8, by + h / 2 - 1); ctx.lineTo(x + 8, by + h / 2 - 1); ctx.lineTo(x, by + h / 2 + 11); ctx.closePath();
+    ctx.fillStyle = '#fffdf6'; ctx.fill();
+    ctx.strokeStyle = tint; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 8, by + h / 2 - 1); ctx.lineTo(x, by + h / 2 + 11); ctx.lineTo(x + 8, by + h / 2 - 1); ctx.stroke();
+    ctx.fillStyle = '#4a2f18'; ctx.fillText(text, x, by + 1);
+    ctx.restore();
   }
 
   _drawCar(ctx, c) {
     const deg = (c.heading * 180) / Math.PI;
     const pick = carSpriteFor(deg);
     const img = this.images[pick.name];
-    const H = 158; // 차 높이(세계 px) — 폭 약 190
+    const H = CAR.height; // 차 높이(세계 px) — 폭 약 190 · 전 구역 공통 월드 스케일
     const air = c.jumpY;
-    // 살짝 기우는 주행 자세
-    const tilt = clamp(c.yawRate * 0.05 * Math.min(1, Math.abs(c.speed) / 150), -0.09, 0.09) * (c.speed >= 0 ? 1 : -1);
-    this._drawSprite(ctx, img, c.x, c.z + 16, H, { flip: pick.flip, rot: tilt, extraY: air, scaleY: 1 + Math.min(0.08, Math.max(0, c.speed) / 4200) });
-    // 경적 소리 파동
-    if (this.hornCount > 0 && this._hornFxT > 0) {
-      // (시각 효과는 particles/rings 로 대체)
-    }
+    // 살짝 기우는 주행 자세 (부드러운 조향 보간값 반영)
+    const tilt = clamp((c.yawRate + this.steerX * 0.25) * 0.05 * Math.min(1, Math.abs(c.speed) / 150), -0.1, 0.1) * (c.speed >= 0 ? 1 : -1);
+    this._drawSprite(ctx, img, c.x, c.z + CAR.sortAnchor, H, { flip: pick.flip, rot: tilt, extraY: air, scaleY: 1 + Math.min(0.08, Math.max(0, c.speed) / 4200) });
   }
 
   _drawLabel(ctx, x, y, text) {
@@ -1078,7 +1733,7 @@ export class AdventureV4Engine {
       const rad = lerp(r.r0, r.r1, 1 - Math.pow(1 - k, 2));
       ctx.save();
       ctx.globalAlpha = (1 - k) * 0.9;
-      ctx.strokeStyle = '#fff3a0';
+      ctx.strokeStyle = r.color || '#fff3a0';
       ctx.lineWidth = 5 * (1 - k) + 1.5;
       ctx.beginPath(); ctx.ellipse(r.x, r.z - r.y + 6, rad, rad * 0.45, 0, 0, TAU); ctx.stroke();
       ctx.restore();
@@ -1126,6 +1781,28 @@ export class AdventureV4Engine {
         ctx.fillStyle = g; ctx.fill();
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
         ctx.restore();
+      } else if (p.type === 'bandaid') {
+        // 치유 반창고 (십자 모양)
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - k);
+        ctx.translate(p.x, p.z - p.y);
+        ctx.rotate(p.rot || 0);
+        const s = p.size;
+        ctx.fillStyle = '#ffd9e6'; ctx.strokeStyle = '#ff8fb6'; ctx.lineWidth = 2;
+        roundRectPath(ctx, -s, -s * 0.36, s * 2, s * 0.72, s * 0.34); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ff8fb6';
+        ctx.fillRect(-s * 0.18, -s * 0.52, s * 0.36, s * 1.04); ctx.fillRect(-s * 0.52, -s * 0.18, s * 1.04, s * 0.36);
+        ctx.restore();
+      } else if (p.type === 'water') {
+        // 물방울 / 물보라
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - k) * 0.95;
+        ctx.fillStyle = p.color || '#8fdcff';
+        ctx.beginPath(); ctx.ellipse(p.x, p.z - p.y, p.size * 0.8, p.size, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = Math.max(0, 1 - k) * 0.7;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(p.x - p.size * 0.22, p.z - p.y - p.size * 0.25, p.size * 0.26, 0, TAU); ctx.fill();
+        ctx.restore();
       }
     }
     void t;
@@ -1166,50 +1843,176 @@ export class AdventureV4Engine {
     ctx.beginPath();
     for (let z = B.z0; z <= B.z1; z += 40) { const x = shoreX(z) - WORLD.seaMargin; if (z === B.z0) ctx.moveTo(x, z); else ctx.lineTo(x, z); }
     ctx.stroke();
-    // 모든 소품/건물 (Y-정렬)
+    // 모든 소품/건물/알 (Y-정렬 · 나무다리·꽃은 지면 레이어에서 이미 그림)
     const items = [];
     for (const b of BUILDINGS) items.push({ kind: 'building', ref: b, sortY: b.z });
-    for (const p of PROPS) items.push({ kind: 'prop', ref: p, sortY: p.z });
+    for (const p of PROPS) { if (p.kind === 'bridge' || p.kind === 'flowers') continue; items.push({ kind: 'prop', ref: p, sortY: p.z }); }
+    for (const e of this.eggs) items.push({ kind: 'egg', ref: e, sortY: e.z });
     for (const s of this.stars) if (!s.collected) items.push({ kind: 'star', ref: s, sortY: s.z });
     for (const d of this.dinos) items.push({ kind: 'dino', ref: d, sortY: d.z });
     items.sort((a, b) => a.sortY - b.sortY);
     for (const it of items) {
       if (it.kind === 'building') this._drawBuilding(ctx, it.ref);
       else if (it.kind === 'prop') this._drawProp(ctx, it.ref);
+      else if (it.kind === 'egg') this._drawEgg(ctx, it.ref);
       else if (it.kind === 'star') this._drawStar(ctx, it.ref);
       else if (it.kind === 'dino') this._drawDino(ctx, it.ref);
     }
     // 차
     this._drawCar(ctx, this.car);
-    // 충돌 경계(빨간 원) · 공룡 인사 반경(초록 원) · 별 반경(파란 원)
-    for (const o of this.obstacles) {
-      ctx.strokeStyle = 'rgba(255,60,60,0.95)'; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(o.x, o.z, o.r + CAR.radius, 0, TAU); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,60,60,0.16)'; ctx.fill();
-    }
-    for (const d of this.dinos) {
-      ctx.strokeStyle = 'rgba(30,170,70,0.95)'; ctx.lineWidth = 4; ctx.setLineDash([14, 10]);
-      ctx.beginPath(); ctx.arc(d.x, d.z, d.def.greetRadius, 0, TAU); ctx.stroke();
-    }
-    ctx.setLineDash([]);
-    for (const s of STARS) {
-      ctx.strokeStyle = s.collected ? 'rgba(140,140,140,0.8)' : 'rgba(40,120,255,0.95)';
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(s.x, s.z, STAR_RADIUS, 0, TAU); ctx.stroke();
-      ctx.fillStyle = '#124'; ctx.font = '900 26px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(String(s.id), s.x, s.z - 70);
-    }
-    // 범례 (월드 좌표 상단, HUD 바로 아래)
-    ctx.font = '900 32px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
-    const legend = '빨간 원 = 충돌 경계(장애물+차 반지름)  ·  초록 점선 = 공룡 인사 반경  ·  파란 원 = 별 획득 반경(64)  ·  노란 점선 = 주행 경계';
-    const lw = ctx.measureText(legend).width + 60;
-    roundRectPath(ctx, WORLD.w / 2 - lw / 2, 146, lw, 56, 28);
-    ctx.fillStyle = 'rgba(40,30,20,0.78)'; ctx.fill();
-    ctx.fillStyle = '#fff6e0'; ctx.fillText(legend, WORLD.w / 2, 184);
+    // v4.1: 디버그 모드일 때만 충돌 형태·상호작용 반경 표시 (일반 플레이 완전 숨김)
+    if (this.debug) this._drawDebugOverlay(ctx, null, null, null, null, true);
     ctx.restore();
   }
 
-  // ---------- 원형 미니맵 (좌표 일치: worldToMap) ----------
+  // ---------- v4.1 디버그 오버레이 (충돌 정밀 형태 · 상호작용 반경 · 도로 통행 공간) ----------
+  _drawDebugOverlay(ctx, vx0, vx1, vz0, vz1, isOverview = false) {
+    this.debugDrawCount++;
+    const vis = (x, z, m = 0) => isOverview || (x > vx0 - m && x < vx1 + m && z > vz0 - m && z < vz1 + m);
+    ctx.save();
+    // 1) 도로 통행 공간(차 지름 76px) — 초록 반투명 띠 + 중심선
+    for (const road of ROADS) {
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      tracePolyline(ctx, road.pts, road.closed);
+      ctx.strokeStyle = 'rgba(40, 220, 120, 0.20)';
+      ctx.lineWidth = CAR.radius * 2;
+      ctx.stroke();
+      ctx.strokeStyle = road.kind === 'asphalt' ? 'rgba(60, 80, 255, 0.9)' : 'rgba(160, 90, 20, 0.9)';
+      ctx.lineWidth = 3.5; ctx.setLineDash([18, 14]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      if (isOverview) {
+        const mid = road.pts[Math.floor(road.pts.length / 2)];
+        ctx.font = '900 22px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = road.kind === 'asphalt' ? '#eef1ff' : '#fff3d6';
+        ctx.strokeStyle = 'rgba(30,30,30,0.85)'; ctx.lineWidth = 5;
+        const label = `${road.label} ${road.width}px`;
+        ctx.strokeText(label, mid[0], mid[1] - 10);
+        ctx.fillText(label, mid[0], mid[1] - 10);
+      }
+    }
+    // 2) 충돌 형태(빨간 반투명 — 정밀 형태 그대로)
+    for (const s of this.obstacles) {
+      if (s.type === 'circle') {
+        if (!vis(s.x, s.z, 80)) continue;
+        ctx.strokeStyle = 'rgba(255,50,50,0.95)'; ctx.lineWidth = isOverview ? 4 : 3;
+        ctx.fillStyle = 'rgba(255,50,50,0.20)';
+        ctx.beginPath(); ctx.arc(s.x, s.z, s.r, 0, TAU); ctx.fill(); ctx.stroke();
+        // 차 반지름까지 업은 접촉 반경은 얇은 점선으로
+        if (isOverview) {
+          ctx.strokeStyle = 'rgba(255,120,120,0.55)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+          ctx.beginPath(); ctx.arc(s.x, s.z, s.r + CAR.radius, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+        }
+      } else if (s.type === 'rect') {
+        if (!vis(s.x, s.z, 300)) continue;
+        ctx.strokeStyle = 'rgba(255,90,20,0.97)'; ctx.lineWidth = isOverview ? 5 : 3.2;
+        ctx.fillStyle = 'rgba(255,120,30,0.22)';
+        roundRectPath(ctx, s.x - s.hw, s.z - s.hh, s.hw * 2, s.hh * 2, s.corner);
+        ctx.fill(); ctx.stroke();
+      } else if (s.type === 'capsule') {
+        if (!vis((s.ax + s.bx) / 2, (s.az + s.bz) / 2, 120)) continue;
+        ctx.strokeStyle = 'rgba(255,200,0,0.98)'; ctx.lineWidth = 3;
+        ctx.fillStyle = 'rgba(255,220,40,0.25)';
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(s.ax, s.az); ctx.lineTo(s.bx, s.bz);
+        ctx.lineWidth = s.r * 2; ctx.strokeStyle = 'rgba(255,200,0,0.35)'; ctx.stroke();
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(200,140,0,0.98)'; ctx.stroke();
+        ctx.lineCap = 'butt';
+      }
+    }
+    // 3) 공룡 상호작용 반경 (장애물과 별도 — 초록 점선)
+    for (const d of this.dinos) {
+      if (!vis(d.x, d.z, 260)) continue;
+      ctx.strokeStyle = 'rgba(30,170,70,0.95)'; ctx.lineWidth = 3.2; ctx.setLineDash([12, 9]);
+      ctx.beginPath(); ctx.arc(d.x, d.z, d.def.greetRadius, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(30,150,220,0.7)'; ctx.setLineDash([4, 7]); ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(d.x, d.z, d.def.hornRadius, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      if (isOverview) {
+        ctx.font = '900 20px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#0e4f2a'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+        ctx.strokeText(d.def.name, d.x, d.z - d.def.h - 8);
+        ctx.fillText(d.def.name, d.x, d.z - d.def.h - 8);
+      }
+    }
+    // 4) 건물 상호작용 구역 (보라 점선)
+    for (const b of BUILDINGS) {
+      const it = b.interact;
+      if (!vis(it.x, it.z, 200)) continue;
+      ctx.strokeStyle = 'rgba(180, 80, 255, 0.95)'; ctx.lineWidth = 3.2; ctx.setLineDash([10, 8]);
+      ctx.fillStyle = 'rgba(180, 80, 255, 0.10)';
+      ctx.beginPath(); ctx.arc(it.x, it.z, it.r, 0, TAU); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+      if (isOverview) {
+        ctx.font = '900 20px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#4b1a80'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+        ctx.strokeText('상호작용', it.x, it.z + it.r + 22); ctx.fillText('상호작용', it.x, it.z + it.r + 22);
+      }
+    }
+    // 5) 별 · 알 반경
+    for (const s of STARS) {
+      if (!vis(s.x, s.z, 80)) continue;
+      ctx.strokeStyle = s.collected ? 'rgba(140,140,140,0.7)' : 'rgba(40,120,255,0.95)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(s.x, s.z, STAR_RADIUS, 0, TAU); ctx.stroke();
+      if (isOverview) {
+        ctx.fillStyle = '#123'; ctx.font = '900 22px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(String(s.id), s.x, s.z - 56);
+      }
+    }
+    for (const e of this.eggs) {
+      if (e.hatched || !vis(e.x, e.z, 80)) continue;
+      ctx.strokeStyle = 'rgba(255, 110, 190, 0.95)'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.arc(e.x, e.z, EGG_RADIUS, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    }
+    // 6) 범례 (전체 보기일 때만)
+    if (isOverview) {
+      ctx.font = '900 26px "Noto Sans KR", sans-serif'; ctx.textAlign = 'center';
+      const legend = '빨강 원 = 나무 줄기·바위  ·  주황 둥근사각 = 건물·동굴  ·  노랑 캡슐 = 울타리  ·  초록 점선 = 공룡 인사  ·  보라 = 건물 상호작용  ·  초록 띠 = 차 통행 공간(76px)';
+      const lw = ctx.measureText(legend).width + 60;
+      roundRectPath(ctx, WORLD.w / 2 - lw / 2, 236, lw, 54, 27);
+      ctx.fillStyle = 'rgba(40,30,20,0.82)'; ctx.fill();
+      ctx.fillStyle = '#fff6e0'; ctx.fillText(legend, WORLD.w / 2, 268);
+      if (this.buildingZone) {
+        const b = BUILDINGS.find((q) => q.id === this.buildingZone);
+        if (b) ctx.fillText(`${b.name} 반응 구역 안!`, WORLD.w / 2, 322);
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- 별 10개 축하 보상 연출 (화면 좌표 폭죽 + 별비) ----------
+  _drawCelebration(ctx, w, h) {
+    if (!this.celebrateParticles.length) return;
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const p of this.celebrateParticles) {
+      const k = p.life / p.maxLife;
+      const a = k < 0.1 ? k / 0.1 : (1 - k);
+      ctx.globalAlpha = Math.max(0, a);
+      if (p.type === 'fw') {
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 - k * 0.4), 0, TAU); ctx.fill();
+        ctx.globalAlpha = Math.max(0, a * 0.35);
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 2.4, 0, TAU); ctx.fill();
+      } else {
+        // 별비 (5각 별)
+        ctx.save();
+        ctx.translate(p.x, p.y); ctx.rotate(p.rot || 0);
+        ctx.fillStyle = p.color;
+        const s = p.size * 0.5;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const rr = i % 2 === 0 ? s : s * 0.46;
+          const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+          if (i === 0) ctx.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr); else ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------- 원형 미니맵 (좌표 일치: worldToMap) — v4.1 탐험 기록 표시 ----------
   drawMinimap() {
     const mc = this.minimapCanvas;
     if (!mc) return;
@@ -1219,6 +2022,33 @@ export class AdventureV4Engine {
     mctx.save();
     mctx.beginPath(); mctx.arc(cx, cy, R, 0, TAU); mctx.clip();
     mctx.drawImage(this.minimapBase, 0, 0);
+    // v4.1: 탐험한 구역 표시 — 방문한 구역은 밝은 초록 체크 점, 안 가본 구역은 흐린 점
+    for (const zn of ZONES) {
+      const p = worldToMap(zn.mx, zn.mz);
+      const seen = this.visitedZones.has(zn.id);
+      if (seen) {
+        mctx.fillStyle = 'rgba(60, 230, 130, 0.88)';
+        mctx.strokeStyle = 'rgba(255,255,255,0.95)'; mctx.lineWidth = 1.3;
+        mctx.beginPath(); mctx.arc(p.px, p.py, 3.2, 0, TAU); mctx.fill(); mctx.stroke();
+      } else {
+        mctx.strokeStyle = 'rgba(255,255,255,0.42)'; mctx.lineWidth = 1.1;
+        mctx.beginPath(); mctx.arc(p.px, p.py, 2.1, 0, TAU); mctx.stroke();
+      }
+    }
+    // v4.1: 방문한 건물 아이콘 하이라이트 (금색 링 + 체크)
+    for (const b of BUILDINGS) {
+      const p = worldToMap(b.x, b.z + b.hit.dz);
+      const seen = this.visitedBuildings.has(b.id);
+      if (seen) {
+        mctx.strokeStyle = '#ffe066'; mctx.lineWidth = 2.2;
+        mctx.beginPath(); mctx.arc(p.px, p.py, 6.2, 0, TAU); mctx.stroke();
+        mctx.fillStyle = '#ffe066'; mctx.strokeStyle = '#7a4a00'; mctx.lineWidth = 1;
+        mctx.beginPath(); mctx.arc(p.px, p.py, 2.4, 0, TAU); mctx.fill(); mctx.stroke();
+      } else {
+        mctx.strokeStyle = 'rgba(255,255,255,0.35)'; mctx.lineWidth = 1.1; mctx.setLineDash([2, 2]);
+        mctx.beginPath(); mctx.arc(p.px, p.py, 5.6, 0, TAU); mctx.stroke(); mctx.setLineDash([]);
+      }
+    }
     // 별
     for (const s of STARS) {
       if (s.collected) continue;
@@ -1227,10 +2057,18 @@ export class AdventureV4Engine {
       mctx.fillStyle = '#ffe14a'; mctx.strokeStyle = '#b26900'; mctx.lineWidth = 1.4;
       mctx.beginPath(); mctx.arc(p.px, p.py, tw + 1.6, 0, TAU); mctx.fill(); mctx.stroke();
     }
-    // 공룡
+    // 숨은 공룡 알 (안 깬 알만 반짝)
+    for (const e of this.eggs) {
+      if (e.hatched) continue;
+      const p = worldToMap(e.x, e.z);
+      mctx.fillStyle = '#fff2d2'; mctx.strokeStyle = '#d18a3a'; mctx.lineWidth = 1.3;
+      mctx.beginPath(); mctx.ellipse(p.px, p.py, 2.4, 3.1, 0, 0, TAU); mctx.fill(); mctx.stroke();
+    }
+    // 공룡 (만난 공룡은 흰 링으로 표시)
     for (const d of this.dinos) {
       const p = worldToMap(d.x, d.z);
-      mctx.fillStyle = d.def.tint; mctx.strokeStyle = 'rgba(255,255,255,0.9)'; mctx.lineWidth = 1.5;
+      const met = this.greetedIds.includes(d.def.id);
+      mctx.fillStyle = d.def.tint; mctx.strokeStyle = met ? '#ffffff' : 'rgba(255,255,255,0.55)'; mctx.lineWidth = met ? 2 : 1.2;
       mctx.beginPath(); mctx.arc(p.px, p.py, d.def.mode === 'glb' ? 4.4 : 3.4, 0, TAU); mctx.fill(); mctx.stroke();
       if (d.greetT > 0) {
         mctx.strokeStyle = '#ff6fa8'; mctx.lineWidth = 2;
@@ -1256,6 +2094,11 @@ export class AdventureV4Engine {
   getStarPositions() {
     return this.stars.map((s) => ({ id: s.id, x: s.x, z: s.z, collected: s.collected, hint: s.hint }));
   }
+  getEggs() {
+    return this.eggs.map((e) => ({ id: e.id, x: e.x, z: e.z, hatched: e.hatched, wobbleT: +e.wobbleT.toFixed(2), baby: e.baby, line: e.line, footprints: e.footprints.slice() }));
+  }
+  getZones() { return ZONES.map((z) => ({ ...z, visited: this.visitedZones.has(z.id) })); }
+  getBuildingStates() { return BUILDINGS.map((b) => ({ id: b.id, name: b.name, interact: { ...b.interact }, visited: this.visitedBuildings.has(b.id), interactCount: this.interactCounts[b.id] || 0 })); }
   getObstacles() { return this.obstacles.map((o) => ({ ...o })); }
   getDinoStates() {
     return this.dinos.map((d) => ({
@@ -1263,6 +2106,8 @@ export class AdventureV4Engine {
       state: d.state, greetT: +d.greetT.toFixed(2), greetCount: d.greetCount, greetReason: d.greetReason,
       greetCooldown: +d.greetCooldown.toFixed(2), angleIdx: d.angleIdx, flip: d.flip,
       greetRadius: d.def.greetRadius, lookRadius: d.def.lookRadius, hornRadius: d.def.hornRadius,
+      greetStyle: d.def.greetStyle, shout: d.def.greetShout, bubbleDrawn: !!d.bubbleDrawn,
+      pose: d.greetT > 0 ? greetPoseFor(d.def.greetStyle, d.greetElapsed) : null,
     }));
   }
   getState() {
@@ -1272,13 +2117,13 @@ export class AdventureV4Engine {
     return {
       frame: this.frame, time: +this.time.toFixed(2),
       x: +c.x.toFixed(2), z: +c.z.toFixed(2), heading: +c.heading.toFixed(3),
-      speed: +c.speed.toFixed(2), yawRate: +c.yawRate.toFixed(3),
+      speed: +c.speed.toFixed(2), yawRate: +c.yawRate.toFixed(3), yawTarget: +(c.yawTarget || 0).toFixed(3),
       jumpY: +c.jumpY.toFixed(1), onGround: c.onGround,
       carSprite: carSpriteFor((c.heading * 180) / Math.PI),
       input: { ...this.input },
       starsCollected: this.collected.size, collectedStars: Array.from(this.collected).sort((a, b) => a - b), totalStars: STAR_TOTAL,
       dinos: this.getDinoStates(),
-      hornCount: this.hornCount, jumpCount: this.jumpCount, returns: this.returns, unstickCount: this.unstickCount,
+      hornCount: this.hornCount, jumpCount: this.jumpCount, fanfareCount: this.fanfareCount, returns: this.returns, unstickCount: this.unstickCount, bumpCount: this.bumpCount || 0,
       safePos: { ...this.safePos },
       cam: { x: +this.cam.x.toFixed(1), z: +this.cam.z.toFixed(1), zoom: +this.zoom.toFixed(3) },
       zone: zoneFor(c.x, c.z),
@@ -1291,6 +2136,23 @@ export class AdventureV4Engine {
       engineAudio: { ...(info.engineState || {}), hasEngine: !!info.hasEngine, hasCtx: !!info.hasCtx, ctxState: info.state, unlocked: this.audioUnlocked, hornPeak: info.hornPeak || 0, hasLimiter: !!info.hasLimiter },
       drawCalls: this._drawCount || 0,
       isOverview: this.overview,
+      // ---- v4.1 추가 상태 ----
+      debug: this.debug, debugDrawCount: this.debugDrawCount,
+      shadowDrawCount: this.shadowDrawCount || 0, bubbleDrawCount: this.bubbleDrawCount || 0, lastBubbleText: this.lastBubbleText || null,
+      scale: { carHeight: SCALE.carHeight, dinoScale: SCALE.dinoScale, heights: Object.fromEntries(DINO_DEFS.map((d) => [d.id, d.h])) },
+      surface: this.surface, onBridge: this.onBridge,
+      tireTracks: this.tireTracks.length, tireTrackTotal: this.tireTrackTotal,
+      splashCount: this.splashCount, rippleCount: this.ripples.length,
+      fadedCanopies: this.fadedProps.slice(),
+      buildingZone: this.buildingZone, interactCounts: { ...this.interactCounts },
+      visitedZones: Array.from(this.visitedZones), visitedBuildings: Array.from(this.visitedBuildings),
+      zoneTotal: ZONE_TOTAL,
+      hatchedEggs: Array.from(this.hatchedEggs), eggsHatched: this.hatchedEggs.size, eggsTotal: EGGS.length, eggWobbles: this.eggWobbles,
+      celebrating: +this.celebrating.toFixed(2), celebrateT: +this.celebrateT.toFixed(2), celebrateCount: this.celebrateCount,
+      celebrated: this.celebrated, celebrateParticles: this.celebrateParticles.length, lastCelebrate: this.lastCelebrate,
+      celebrateVoicePlayed: this.celebrateVoicePlayed,
+      hornTone: this.hornTone,
+      dinoStyles: this.dinos.map((d) => ({ id: d.def.id, style: d.def.greetStyle })),
     };
   }
 
@@ -1304,6 +2166,7 @@ export class AdventureV4Engine {
     try { this._saveProgress(); } catch (_) { /* noop */ }
     try { this.sound.dispose(); } catch (_) { /* noop */ }
     try { if (this.voiceAudio) { this.voiceAudio.pause(); } } catch (_) { /* noop */ }
+    try { if (this.celebrateAudio) { this.celebrateAudio.pause(); } } catch (_) { /* noop */ }
   }
 }
 
@@ -1348,6 +2211,20 @@ function paintTerrain(ctx) {
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 8, y - 8 - rnd() * 8); ctx.stroke();
   }
   ctx.lineCap = 'butt';
+  // v4.1: 잔디 결 노이즈 (미세한 밝/어두운 반점 — 절차적 1회 생성)
+  for (let i = 0; i < 5200; i++) {
+    const x = rnd() * W, y = 250 + rnd() * (H - 250);
+    const light = rnd() < 0.52;
+    ctx.fillStyle = light ? 'rgba(225,255,170,0.18)' : 'rgba(40,110,45,0.16)';
+    const rr = 0.8 + rnd() * 1.9;
+    ctx.beginPath(); ctx.ellipse(x, y, rr, rr * 0.7, rnd() * 3, 0, TAU); ctx.fill();
+  }
+  // 잔디의 옅은 줄무늬 잔결 (큰 결)
+  ctx.strokeStyle = 'rgba(255,255,220,0.045)'; ctx.lineWidth = 10;
+  for (let i = 0; i < 60; i++) {
+    const y = 280 + rnd() * (H - 300), x = rnd() * W, len = 120 + rnd() * 320;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + len / 2, y + (rnd() - 0.5) * 16, x + len, y + (rnd() - 0.5) * 8); ctx.stroke();
+  }
 
   // 2) 북쪽 화산 능선 띠 (z 222..300) — 지평선 밴드와 맞닿는 능선 가장자리
   g = ctx.createLinearGradient(0, TOP, 0, 320);
@@ -1408,6 +2285,18 @@ function paintTerrain(ctx) {
     ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.35)' : 'rgba(170,130,70,0.25)';
     ctx.beginPath(); ctx.arc(x, z, 1.6 + rnd() * 1.6, 0, TAU); ctx.fill();
   }
+  // v4.1: 모래 결 노이즈 + 잔물결 자국 (미세 알갱이 1800개 · 성긴 물결선)
+  for (let i = 0; i < 1800; i++) {
+    const z = 230 + rnd() * (H - 230); const x = shoreX(z) - 165 + rnd() * 175;
+    ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.28)' : 'rgba(160,120,60,0.20)';
+    const rr = 0.7 + rnd() * 1.5;
+    ctx.beginPath(); ctx.ellipse(x, z, rr * 1.4, rr, rnd() * 3, 0, TAU); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(190,150,90,0.20)'; ctx.lineWidth = 3;
+  for (let i = 0; i < 46; i++) {
+    const z = 240 + rnd() * (H - 260), x = shoreX(z) - 150 + rnd() * 80, len = 30 + rnd() * 60;
+    ctx.beginPath(); ctx.moveTo(x, z); ctx.quadraticCurveTo(x + len / 2, z - 8, x + len, z); ctx.stroke();
+  }
 
   // 5) 강 (폭포 → 나무다리 → 서쪽 숲)
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -1441,32 +2330,93 @@ function paintTerrain(ctx) {
 
 function paintRoad(ctx, road) {
   const half = road.width / 2;
+  const rnd = mulberry32((road.id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7) | 0) >>> 0);
   ctx.save();
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   tracePolyline(ctx, road.pts, road.closed);
   if (road.kind === 'asphalt') {
-    ctx.strokeStyle = '#6d727c'; ctx.lineWidth = road.width + 16; ctx.stroke();
-    ctx.strokeStyle = '#9396a0'; ctx.lineWidth = road.width; ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 6; ctx.setLineDash([38, 36]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    // 도로 가장자리 밝은 띠
-    ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = road.width - 18; ctx.stroke();
+    // v4.1: 회색 자동차 전용 도로 — 짙은 커브 경계 + 아스팔트 본체 + 흰 가장자리선 + 점선 중앙선 + 골재 질감
+    ctx.strokeStyle = '#4f545e'; ctx.lineWidth = road.width + 18; ctx.stroke();          // 커브(그림자)
+    ctx.strokeStyle = '#8a8f9a'; ctx.lineWidth = road.width; ctx.stroke();              // 아스팔트 회색
+    // 도로 양쪽 가장자리 흰선 (가장자리에서 8px 안쪽)
+    ctx.strokeStyle = 'rgba(255,255,255,0.82)'; ctx.lineWidth = 4;
+    for (const off of [-(half - 9), half - 9]) {
+      ctx.beginPath();
+      road.pts.forEach((p, i) => {
+        const a = road.pts[Math.max(0, i - 1)], b = road.pts[Math.min(road.pts.length - 1, i + 1)];
+        const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
+        const nx = -tz / tl, nz = tx / tl;
+        const px = p[0] + nx * off, pz = p[1] + nz * off;
+        if (i === 0) ctx.moveTo(px, pz); else ctx.lineTo(px, pz);
+      });
+      if (road.closed) ctx.closePath();
+      ctx.stroke();
+    }
+    // 점선 중앙선 (경로를 다시 추적해서 도로 중심선에 그리기)
+    tracePolyline(ctx, road.pts, road.closed);
+    ctx.strokeStyle = 'rgba(255,248,220,0.92)'; ctx.lineWidth = 5.5; ctx.setLineDash([34, 34]); ctx.stroke(); ctx.setLineDash([]);
+    // 골재 질감(작은 밝/어두운 조각) — 도로 폭 안쪽에만
+    for (let i = 0; i < road.pts.length; i += 1) {
+      const p = road.pts[i];
+      const a = road.pts[(i - 1 + road.pts.length) % road.pts.length], b = road.pts[(i + 1) % road.pts.length];
+      const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
+      const nx = -tz / tl, nz = tx / tl;
+      for (let k = 0; k < 2; k++) {
+        const off = (rnd() - 0.5) * 2 * (half - 12);
+        const along = (rnd() - 0.5) * 12;
+        ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.14)' : 'rgba(30,34,42,0.16)';
+        const rr = 1.0 + rnd() * 1.8;
+        ctx.beginPath(); ctx.arc(p[0] + nx * off + tx / tl * along, p[1] + nz * off + tz / tl * along, rr, 0, TAU); ctx.fill();
+      }
+    }
   } else if (road.kind === 'dirt') {
-    ctx.strokeStyle = '#b58a52'; ctx.lineWidth = road.width + 12; ctx.stroke();
-    ctx.strokeStyle = '#dcb37b'; ctx.lineWidth = road.width; ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,240,205,0.35)'; ctx.lineWidth = road.width - 26; ctx.stroke();
-    ctx.strokeStyle = 'rgba(120,80,40,0.28)';
-    ctx.lineWidth = 5; ctx.setLineDash([20, 30]);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    // v4.1: 갈색 탐험 산책로 — 흙길 본체 + 바퀴 자국 + 돌멩이·흙 질감
+    ctx.strokeStyle = '#8f6234'; ctx.lineWidth = road.width + 14; ctx.stroke();          // 젖은 흙 경계
+    ctx.strokeStyle = '#d1a066'; ctx.lineWidth = road.width; ctx.stroke();              // 흙길
+    ctx.strokeStyle = 'rgba(255,236,196,0.42)'; ctx.lineWidth = road.width - 30; ctx.stroke();
+    // 바퀴 자국 두 줄
+    ctx.strokeStyle = 'rgba(120,78,36,0.30)'; ctx.lineWidth = 7;
+    for (const off of [-half * 0.42, half * 0.42]) {
+      ctx.beginPath();
+      road.pts.forEach((p, i) => {
+        const a = road.pts[Math.max(0, i - 1)], b = road.pts[Math.min(road.pts.length - 1, i + 1)];
+        const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
+        const nx = -tz / tl, nz = tx / tl;
+        const px = p[0] + nx * off, pz = p[1] + nz * off;
+        if (i === 0) ctx.moveTo(px, pz); else ctx.lineTo(px, pz);
+      });
+      if (road.closed) ctx.closePath();
+      ctx.stroke();
+    }
+    // 점선 흙 결 + 돌멩이 (경로를 다시 추적해서 중심선에)
+    tracePolyline(ctx, road.pts, road.closed);
+    ctx.strokeStyle = 'rgba(120,80,40,0.26)'; ctx.lineWidth = 4; ctx.setLineDash([16, 30]); ctx.stroke(); ctx.setLineDash([]);
+    for (let i = 0; i < road.pts.length; i += 1) {
+      const p = road.pts[i];
+      const a = road.pts[(i - 1 + road.pts.length) % road.pts.length], b = road.pts[(i + 1) % road.pts.length];
+      const tx = b[0] - a[0], tz = b[1] - a[1], tl = Math.hypot(tx, tz) || 1;
+      const nx = -tz / tl, nz = tx / tl;
+      const kinds = 4;
+      for (let k = 0; k < kinds; k++) {
+        const edge = rnd() < 0.4 ? (rnd() < 0.5 ? -1 : 1) * (half - 5 - rnd() * 8) : (rnd() - 0.5) * 2 * (half - 8);
+        const along = (rnd() - 0.5) * 12;
+        const x = p[0] + nx * edge + tx / tl * along, z = p[1] + nz * edge + tz / tl * along;
+        if (rnd() < 0.62) {
+          ctx.fillStyle = rnd() < 0.5 ? 'rgba(150,105,58,0.55)' : 'rgba(240,220,180,0.5)';
+          const rr = 1.4 + rnd() * 2.6;
+          ctx.beginPath(); ctx.ellipse(x, z, rr * 1.25, rr, rnd() * 3, 0, TAU); ctx.fill();
+        } else {
+          ctx.fillStyle = 'rgba(255,245,210,0.45)';
+          ctx.beginPath(); ctx.arc(x, z, 1.0 + rnd() * 1.4, 0, TAU); ctx.fill();
+        }
+      }
+    }
   } else {
-    // boardwalk (해변 산책로)
-    ctx.strokeStyle = '#9c6e3c'; ctx.lineWidth = road.width + 12; ctx.stroke();
+    // boardwalk (해변 산책로) — 판자결 + 나무못
+    ctx.strokeStyle = '#7c5226'; ctx.lineWidth = road.width + 14; ctx.stroke();
     ctx.strokeStyle = '#d8a66a'; ctx.lineWidth = road.width; ctx.stroke();
     ctx.strokeStyle = 'rgba(255,236,200,0.3)'; ctx.lineWidth = road.width - 22; ctx.stroke();
-    // 널빤지 이음매 (경로를 따라 수직 짧은 선)
+    // 판자 한가운데 이음매
     ctx.strokeStyle = 'rgba(110,70,30,0.35)'; ctx.lineWidth = 3.5;
     const pts = road.pts;
     let acc = 0;
@@ -1483,6 +2433,12 @@ function paintRoad(ctx, road) {
         ctx.moveTo(px + nx * (half - 4), pz + nz * (half - 4));
         ctx.lineTo(px - nx * (half - 4), pz - nz * (half - 4));
         ctx.stroke();
+        // 판자 목재 결 점무늬
+        ctx.fillStyle = 'rgba(120,80,40,0.22)';
+        for (let k = 0; k < 2; k++) {
+          const off = (rnd() - 0.5) * 2 * (half - 12);
+          ctx.beginPath(); ctx.arc(px + nx * off, pz + nz * off, 1.2 + rnd() * 1.5, 0, TAU); ctx.fill();
+        }
       }
     }
   }
@@ -1559,11 +2515,11 @@ function paintMinimapBase(ctx) {
   }
   // 광장
   ctx.fillStyle = '#eadfc8'; ctx.beginPath(); ctx.arc(wx(PLAZA.x), wz(PLAZA.z), PLAZA.r * sc, 0, TAU); ctx.fill();
-  // 건물 표시
+  // 건물 표시 (v4.1: 실제 충돌 둥근 사각형 비율 그대로)
   for (const b of BUILDINGS) {
     ctx.fillStyle = b.id === 'hospital' ? '#ff6b6b' : b.id === 'garage' ? '#c98a3a' : b.id === 'fire' ? '#e0352b' : '#3d8ee0';
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
-    const bw = Math.max(5, 150 * sc), bh = Math.max(5, 120 * sc);
+    const bw = Math.max(5, b.hit.hw * 2 * sc), bh = Math.max(5, b.hit.hh * 2 * sc);
     const mx = wx(b.x + b.hit.dx), mz = wz(b.z + b.hit.dz);
     ctx.beginPath(); roundRectPath(ctx, mx - bw / 2, mz - bh / 2, bw, bh, 2.5); ctx.fill(); ctx.stroke();
   }

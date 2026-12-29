@@ -1,34 +1,152 @@
-// GAME 02 v4 — 2.5D 전면 리뉴얼 테스트 화면 (#/adventure-v4-25d)
+// GAME 02 v4.1 — 2.5D 전면 리뉴얼 테스트 화면 (#/adventure-v4-25d)
 // 기존 GAME 01/02(v3)/03 은 건드리지 않고, 이 화면 + src/games/adventure-v4/ 만 추가됩니다.
-// HUD 스타일은 기존 css/app.css 의 adv-* 클래스를 그대로 재사용하고, 점프 버튼 스타일만 여기서 주입합니다.
+// v4.1: 민호님 피드백 7가지 + 아이디어 5가지
+//   - 자동차 점프 SVG 아이콘 · 건물 상호작용 배지 · 별 10개 축하 오버레이 · 연구소 만난 공룡 스티커판
+//   - 디버그 모드(?debug=1) · 태블릿 가로모드 HUD 여백 미세 조정
 import { playTick } from '../core/audio.js';
-import { AdventureV4Engine } from '../games/adventure-v4/engine.js';
-import { STAR_TOTAL, zoneFor, DINO_DEFS } from '../games/adventure-v4/worldData.js';
+import { AdventureV4Engine, parseDebugFlag } from '../games/adventure-v4/engine.js';
+import { STAR_TOTAL, zoneFor, DINO_DEFS, ZONE_TOTAL, EGGS } from '../games/adventure-v4/worldData.js';
 
 const MUTE_KEY = 'sian:adventure-v4-muted';
 const STYLE_ID = 'adv4-style';
 
+// 점프 버튼 아이콘: 캥거루 → 귀여운 자동차 점프 SVG (통통 튀는 미니카 + 위쪽 화살표)
+const JUMP_CAR_SVG = `
+<svg class="adv4-jump-svg" viewBox="0 0 64 64" width="100%" height="100%" aria-hidden="true" focusable="false">
+  <path d="M32 3 L45 19 H38 V29 H26 V19 H19 Z" fill="#ffffff" stroke="rgba(120,40,140,.45)" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M10 41 Q11 31 20 30 L24 30 Q27 21 35 23 Q43 24 45 30 L50 31 Q55 33 55 41 Z" fill="#ffe066" stroke="rgba(120,40,140,.5)" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="7" y="39" width="50" height="12" rx="6" fill="#ffd23c" stroke="rgba(120,40,140,.5)" stroke-width="2.2"/>
+  <path d="M27 25 Q32 22 40 27 L43 31 H25 Z" fill="#8fe0ff" stroke="rgba(60,90,130,.5)" stroke-width="1.6" stroke-linejoin="round"/>
+  <circle cx="19" cy="52" r="7" fill="#4a2f6a" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="19" cy="52" r="2.6" fill="#ffffff"/>
+  <circle cx="45" cy="52" r="7" fill="#4a2f6a" stroke="#ffffff" stroke-width="2"/>
+  <circle cx="45" cy="52" r="2.6" fill="#ffffff"/>
+  <path d="M3 44 L1 40 M61 44 L63 40" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" opacity=".9"/>
+</svg>`;
+
 const STYLE_TEXT = `
 .adv4-jump {
-  width: clamp(96px, 9.6vw, 132px); height: clamp(96px, 9.6vw, 132px);
+  width: clamp(92px, 8.4vw, 122px); height: clamp(92px, 8.4vw, 122px);
   border-radius: 50%; border: 5px solid rgba(255, 255, 255, .9);
   background: radial-gradient(circle at 36% 30%, rgba(255, 176, 228, .95), rgba(198, 92, 222, .86));
   color: #fff; cursor: pointer; font-family: inherit; font-weight: 900;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
-  font-size: clamp(15px, 1.4vw, 19px);
+  font-size: clamp(14px, 1.25vw, 18px);
   text-shadow: 0 3px 6px rgba(0, 0, 0, .3);
   box-shadow: 0 6px 0 rgba(120, 40, 140, .35), 0 8px 22px rgba(0, 0, 0, .2);
   transition: transform .06s, filter .06s; touch-action: none; backdrop-filter: blur(3px);
+  padding: 0;
 }
-.adv4-jump span { font-size: clamp(34px, 3.6vw, 48px); line-height: 1; }
+.adv4-jump .adv4-jump-icon { width: clamp(36px, 3.3vw, 46px); height: clamp(36px, 3.3vw, 46px); display: block; line-height: 0; }
+.adv4-jump .adv4-jump-svg { width: 100%; height: 100%; display: block; }
+.adv4-jump b { margin-top: -2px; letter-spacing: -.01em; }
 .adv4-jump.pressed, .adv4-jump:active {
   transform: translateY(4px) scale(.95); filter: brightness(1.12);
   box-shadow: 0 2px 0 rgba(120, 40, 140, .35);
 }
-.adv-buttons-left .adv-turn { width: clamp(96px, 9.6vw, 132px); height: clamp(96px, 9.6vw, 132px); font-size: clamp(36px, 3.8vw, 54px); }
+.adv-buttons-left .adv-turn { width: clamp(92px, 8.4vw, 122px); height: clamp(92px, 8.4vw, 122px); font-size: clamp(34px, 3.4vw, 50px); }
+.adv-buttons-left { gap: 10px; bottom: 14px; left: 16px; }
+.adv-buttons-right { gap: 10px; bottom: 14px; right: 16px; }
+.adv-pad-col .adv-round { width: clamp(90px, 8.2vw, 118px); height: clamp(90px, 8.2vw, 118px); font-size: clamp(34px, 3.4vw, 48px); }
+.adv-horn { width: clamp(98px, 9vw, 128px); height: clamp(98px, 9vw, 128px); }
+
+/* v4.1: 건물 앞 반응 구역 안내 배지 (탭해서 상호작용) */
+.adv4-building-badge {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%) translateY(8px);
+  z-index: 7; pointer-events: auto; cursor: pointer;
+  border: 3px solid rgba(255,255,255,.95); border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255,250,235,.97), rgba(255,232,190,.95));
+  color: #5a3a1e; font-family: inherit; font-weight: 900; font-size: clamp(13px, 1.15vw, 17px);
+  padding: 9px 20px; box-shadow: 0 5px 0 rgba(150,90,30,.35), 0 8px 18px rgba(0,0,0,.18);
+  opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; white-space: nowrap;
+}
+.adv4-building-badge.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+.adv4-building-badge:active { transform: translateX(-50%) translateY(3px) scale(.97); }
+.adv4-building-badge small { display: inline-block; margin-left: 6px; font-size: .82em; color: #a2672a; font-weight: 800; }
+
+/* v4.1: 숨은 알 톡! 팝 */
+.adv4-egg-pop {
+  position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(.6);
+  z-index: 8; font-weight: 900; font-size: clamp(26px, 3vw, 40px); color: #fff7c2;
+  text-shadow: 0 3px 0 rgba(150,90,0,.6), 0 0 18px rgba(255,220,90,.85);
+  opacity: 0; pointer-events: none;
+}
+.adv4-egg-pop.show { animation: advEggPop 1.05s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes advEggPop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.5) rotate(-8deg); }
+  25% { opacity: 1; transform: translate(-50%, -58%) scale(1.15) rotate(4deg); }
+  70% { opacity: 1; transform: translate(-50%, -66%) scale(1) rotate(0); }
+  100% { opacity: 0; transform: translate(-50%, -80%) scale(.95); }
+}
+
+/* v4.1: 별 10개 축하 보상 오버레이 (폭죽 캔버스는 엔진이 그림) */
+.adv4-celebrate {
+  position: absolute; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center;
+  pointer-events: none; opacity: 0; transition: opacity .25s;
+}
+.adv4-celebrate.show { opacity: 1; pointer-events: auto; }
+.adv4-celebrate-card {
+  pointer-events: auto; text-align: center; padding: clamp(18px, 2.2vw, 30px) clamp(26px, 3.6vw, 52px);
+  border-radius: 32px; border: 5px solid rgba(255,255,255,.96);
+  background: linear-gradient(180deg, rgba(255,248,225,.97), rgba(255,224,160,.96));
+  box-shadow: 0 12px 0 rgba(190,110,20,.35), 0 20px 46px rgba(0,0,0,.32);
+  animation: advCelebrateIn .55s cubic-bezier(.2, 1.5, .4, 1) both;
+  max-width: min(720px, 86vw);
+}
+@keyframes advCelebrateIn { 0% { transform: scale(.6) translateY(20px); opacity: 0; } 100% { transform: scale(1) translateY(0); opacity: 1; } }
+.adv4-celebrate-emoji { font-size: clamp(30px, 3.4vw, 46px); letter-spacing: .1em; margin-bottom: 4px; }
+.adv4-celebrate-card h2 { margin: 0 0 6px; font-size: clamp(24px, 2.8vw, 38px); font-weight: 900; color: #d2600a; }
+.adv4-celebrate-card p { margin: 0 0 14px; font-size: clamp(15px, 1.5vw, 21px); font-weight: 800; color: #7a5a1a; }
+.adv4-celebrate-card button {
+  border: 3px solid #fff; border-radius: 999px; cursor: pointer; font-family: inherit; font-weight: 900;
+  font-size: clamp(15px, 1.4vw, 19px); padding: 10px 26px; color: #fff;
+  background: linear-gradient(180deg, #6fd08a, #2fa65a); box-shadow: 0 5px 0 rgba(20, 100, 50, .45);
+}
+.adv4-celebrate-card button:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(20, 100, 50, .45); }
+
+/* v4.1: 공룡 연구소 — 만난 공룡 스티커판 오버레이 */
+.adv4-lab-overlay {
+  position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+  background: rgba(30, 45, 30, .35); opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+.adv4-lab-overlay.show { opacity: 1; pointer-events: auto; }
+.adv4-lab-card {
+  width: min(640px, 88vw); max-height: 88vh; overflow: auto; border-radius: 26px; border: 5px solid #fff;
+  background: linear-gradient(180deg, #fffbf0, #e9f6ff); padding: 18px 22px 16px;
+  box-shadow: 0 12px 0 rgba(40,80,120,.3), 0 20px 44px rgba(0,0,0,.3);
+  font-family: inherit; color: #27435a;
+}
+.adv4-lab-card h3 { margin: 0 0 8px; font-size: clamp(18px, 1.8vw, 24px); font-weight: 900; text-align: center; }
+.adv4-stickers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 10px; }
+.adv4-sticker {
+  border-radius: 16px; border: 2.5px dashed #b8c9d6; background: rgba(255,255,255,.6);
+  padding: 7px 4px 5px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  filter: grayscale(1); opacity: .55;
+}
+.adv4-sticker.met { filter: none; opacity: 1; border: 2.5px solid #66c97d; background: #f2fff3; box-shadow: 0 3px 0 rgba(60,150,90,.25); }
+.adv4-sticker .st-emoji { font-size: clamp(24px, 2.4vw, 34px); line-height: 1.1; }
+.adv4-sticker .st-name { font-size: clamp(10px, .95vw, 13px); font-weight: 800; }
+.adv4-sticker .st-mark { font-size: clamp(10px, .95vw, 12px); font-weight: 900; color: #3a9a58; }
+.adv4-lab-stats { text-align: center; margin: 4px 0 12px; font-size: clamp(12px, 1.1vw, 15px); font-weight: 800; color: #4a6377; }
+.adv4-lab-card button {
+  display: block; margin: 0 auto; border: 3px solid #fff; border-radius: 999px; cursor: pointer; font-family: inherit;
+  font-weight: 900; font-size: clamp(14px, 1.25vw, 17px); padding: 9px 26px; color: #fff;
+  background: linear-gradient(180deg, #6fb7f0, #2f7fc6); box-shadow: 0 5px 0 rgba(20, 70, 130, .45);
+}
+.adv4-lab-card button:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(20, 70, 130, .45); }
+
+/* 태블릿 가로모드 미세 조정 — 화면 중앙 시야를 가리지 않도록 */
 @media (max-width: 900px) {
-  .adv-buttons-left { gap: 10px; left: 12px; }
-  .adv-buttons-right { gap: 10px; right: 12px; }
+  .adv-buttons-left { gap: 8px; left: 10px; bottom: 10px; }
+  .adv-buttons-right { gap: 8px; right: 10px; bottom: 10px; }
+  .adv4-building-badge { bottom: 10px; padding: 7px 14px; }
+}
+@media (min-width: 1600px) and (min-height: 1000px) {
+  .adv-buttons-left { left: 22px; bottom: 20px; gap: 12px; }
+  .adv-buttons-right { right: 22px; bottom: 20px; gap: 12px; }
+  .adv-minimap-wrap { width: 136px; height: 136px; }
+  .adv-minimap { width: 136px; height: 136px; }
+  .adv-hud { padding: 12px 18px; }
 }
 `;
 
@@ -38,6 +156,19 @@ function ensureStyle() {
   st.id = STYLE_ID;
   st.textContent = STYLE_TEXT;
   document.head.appendChild(st);
+}
+
+function stickerHTML(engine) {
+  const met = new Set(engine ? engine.greetedIds : []);
+  const cells = DINO_DEFS.map((d) => {
+    const ok = met.has(d.id);
+    return `<div class="adv4-sticker${ok ? ' met' : ''}" data-dino="${d.id}">
+      <span class="st-emoji" aria-hidden="true">${d.emoji}</span>
+      <span class="st-name">${d.name}</span>
+      <span class="st-mark">${ok ? '✓ 만났어요!' : '아직 ···'}</span>
+    </div>`;
+  }).join('');
+  return cells;
 }
 
 export async function mountAdventureV4(root, ctx) {
@@ -72,11 +203,14 @@ export async function mountAdventureV4(root, ctx) {
         <div class="adv-pop" id="adv4-pop" aria-hidden="true">⭐ +1</div>
         <div class="adv-toast" id="adv4-toast" role="status"></div>
         <div class="adv-horn-pop" id="adv4-horn-pop" aria-hidden="true">빵빵! 📣</div>
+        <div class="adv4-egg-pop" id="adv4-egg-pop" aria-hidden="true">톡! 🐣</div>
+
+        <button class="adv4-building-badge" id="adv4-building-badge" type="button" aria-live="polite"></button>
 
         <div class="adv-buttons-left" aria-label="좌우 회전·점프 버튼">
           <button class="adv-round adv-turn" id="adv4-left" type="button" aria-label="왼쪽으로 회전"><span aria-hidden="true">◀</span></button>
           <button class="adv-round adv-turn" id="adv4-right" type="button" aria-label="오른쪽으로 회전"><span aria-hidden="true">▶</span></button>
-          <button class="adv4-jump" id="adv4-jump" type="button" aria-label="점프"><span aria-hidden="true">🦘</span><b>점프!</b></button>
+          <button class="adv4-jump" id="adv4-jump" type="button" aria-label="점프"><span class="adv4-jump-icon" aria-hidden="true">${JUMP_CAR_SVG}</span><b>점프!</b></button>
         </div>
         <div class="adv-buttons-right" aria-label="전진 후진 경적 버튼">
           <div class="adv-pad-col">
@@ -84,6 +218,24 @@ export async function mountAdventureV4(root, ctx) {
             <button class="adv-round adv-back" id="adv4-backward" type="button" aria-label="뒤로 가기"><span aria-hidden="true">▼</span></button>
           </div>
           <button class="adv-horn" id="adv4-horn" type="button" aria-label="빵빵 경적"><span aria-hidden="true">📯</span><b>빵빵!</b></button>
+        </div>
+
+        <div class="adv4-celebrate" id="adv4-celebrate" aria-hidden="true">
+          <div class="adv4-celebrate-card" role="dialog" aria-label="별 10개 모두 모음 축하">
+            <div class="adv4-celebrate-emoji" aria-hidden="true">🎉✨🌟⭐✨</div>
+            <h2>별 10개를 모두 모았어!</h2>
+            <p>시안아, 정말 멋지게 해냈어! 🎉</p>
+            <button id="adv4-celebrate-ok" type="button">신나게 계속 놀기 🚗</button>
+          </div>
+        </div>
+
+        <div class="adv4-lab-overlay" id="adv4-lab-overlay" aria-hidden="true">
+          <div class="adv4-lab-card" role="dialog" aria-label="공룡 연구소 만난 공룡 스티커판">
+            <h3>🔬 공룡 연구소 — 만난 공룡 스티커판</h3>
+            <div class="adv4-stickers" id="adv4-stickers"></div>
+            <p class="adv4-lab-stats" id="adv4-lab-stats"></p>
+            <button id="adv4-lab-close" type="button">닫기 ✕</button>
+          </div>
         </div>
       </div>
     </div>`;
@@ -96,11 +248,17 @@ export async function mountAdventureV4(root, ctx) {
   const toastEl = $('#adv4-toast');
   const popEl = $('#adv4-pop');
   const hornPopEl = $('#adv4-horn-pop');
+  const eggPopEl = $('#adv4-egg-pop');
   const greetEl = $('#adv4-greet');
   const muteBtn = $('#adv4-mute');
   const stageEl = $('#adv4-stage');
   const canvas = $('#adv4-canvas');
   const minimapCanvas = $('#adv4-minimap');
+  const badgeEl = $('#adv4-building-badge');
+  const celebrateEl = $('#adv4-celebrate');
+  const labOverlayEl = $('#adv4-lab-overlay');
+  const stickersEl = $('#adv4-stickers');
+  const labStatsEl = $('#adv4-lab-stats');
 
   const timers = new Set();
   const later = (fn, ms) => {
@@ -115,6 +273,10 @@ export async function mountAdventureV4(root, ctx) {
   let winUpHandler = null;
   let winBlurHandler = null;
   let visHandler = null;
+  let badgeBuildingId = null;
+  let badgeHideTimer = null;
+  let celebrateHideTimer = null;
+  let labAutoTimer = null;
 
   const showToast = (text, ms = 2000) => {
     toastEl.textContent = text;
@@ -124,6 +286,42 @@ export async function mountAdventureV4(root, ctx) {
   const showGreet = (text) => { greetEl.textContent = text; greetEl.classList.add('show'); };
   const hideGreet = () => greetEl.classList.remove('show');
 
+  const openLabBoard = (autoCloseMs = 0) => {
+    if (!engine) return;
+    stickersEl.innerHTML = stickerHTML(engine);
+    const st = engine.getState();
+    const met = engine.greetedIds.length;
+    labStatsEl.textContent = `만난 공룡 ${met} / ${DINO_DEFS.length}  ·  모은 별 ${st.starsCollected} / ${STAR_TOTAL}  ·  탐험한 구역 ${st.visitedZones.length} / ${ZONE_TOTAL}  ·  깬 알 ${st.eggsHatched} / ${EGGS.length}`;
+    labOverlayEl.classList.add('show');
+    labOverlayEl.setAttribute('aria-hidden', 'false');
+    if (labAutoTimer) { clearTimeout(labAutoTimer); timers.delete(labAutoTimer); labAutoTimer = null; }
+    if (autoCloseMs > 0) {
+      labAutoTimer = later(() => { labAutoTimer = null; closeLabBoard(); }, autoCloseMs);
+    }
+  };
+  const closeLabBoard = () => {
+    if (labAutoTimer) { clearTimeout(labAutoTimer); timers.delete(labAutoTimer); labAutoTimer = null; }
+    labOverlayEl.classList.remove('show');
+    labOverlayEl.setAttribute('aria-hidden', 'true');
+  };
+  const showCelebrateOverlay = () => {
+    closeLabBoard();
+    hideGreet();
+    toastEl.classList.remove('show');
+    celebrateEl.classList.add('show');
+    celebrateEl.setAttribute('aria-hidden', 'false');
+    if (celebrateHideTimer) { clearTimeout(celebrateHideTimer); timers.delete(celebrateHideTimer); }
+    celebrateHideTimer = later(() => {
+      celebrateEl.classList.remove('show');
+      celebrateEl.setAttribute('aria-hidden', 'true');
+    }, 6000);
+  };
+  const hideCelebrateOverlay = () => {
+    if (celebrateHideTimer) { clearTimeout(celebrateHideTimer); timers.delete(celebrateHideTimer); celebrateHideTimer = null; }
+    celebrateEl.classList.remove('show');
+    celebrateEl.setAttribute('aria-hidden', 'true');
+  };
+
   // 저장: meta.adventureV4 (v3 meta.adventure 와 완전 별도) + 새 별만큼 meta.stars 합산
   const persist = async (adv, addStars) => {
     const meta = ctx.storage.getMeta();
@@ -132,11 +330,14 @@ export async function mountAdventureV4(root, ctx) {
     await ctx.storage.updateMeta(patch).catch((err) => console.warn('[adventure-v4] 저장 실패', err && err.message));
   };
 
+  const debugFlag = parseDebugFlag(location.search, location.hash) || window.__ADV4_DEBUG === true;
+
   try {
     engine = new AdventureV4Engine(canvas, {
       minimapCanvas,
       meta: meta0,
       muted,
+      debug: debugFlag,
       persist,
       onEvent: (type, data) => {
         if (!engine) return;
@@ -153,17 +354,49 @@ export async function mountAdventureV4(root, ctx) {
           hornPopEl.classList.remove('show');
           void hornPopEl.offsetWidth;
           hornPopEl.classList.add('show');
+          if (data && data.tone === 'fanfare') hornPopEl.textContent = '빵빵! 🎺';
+          else hornPopEl.textContent = '빵빵! 📣';
           later(() => hornPopEl.classList.remove('show'), 700);
         } else if (type === 'greet') {
-          const emoji = (DINO_DEFS.find((d) => d.id === data.id) || {}).emoji || '🦕';
-          showGreet(`👋 ${emoji} ${data.name}: 안녕!`);
-          later(() => { if (greetEl.textContent.includes(data.name)) hideGreet(); }, 2400);
+          if (celebrateEl.classList.contains('show')) return; // 축하 배너가 떠 있는 동안은 인사 배너를 가리지 않음
+          const emoji = data.emoji || (DINO_DEFS.find((d) => d.id === data.id) || {}).emoji || '🦕';
+          showGreet(`👋 ${data.id ? emoji + ' ' : ''}${data.name || ''}: ${data.line || '안녕!'}`);
+          later(() => { if (greetEl.textContent.includes(data.name || '안녕')) hideGreet(); }, 2600);
         } else if (type === 'greetEnd') {
           hideGreet();
         } else if (type === 'unstick') {
           showToast(data.message || '차가 끼어서 살짝 도와줬어요!', 2200);
         } else if (type === 'return') {
           showToast(data.message || '마지막 안전한 곳으로 돌아왔어요!', 1900);
+        } else if (type === 'buildingZone') {
+          if (data.enter) {
+            badgeBuildingId = data.id;
+            badgeEl.innerHTML = `${data.badge}<small>· 탭하기</small>`;
+            badgeEl.classList.add('show');
+            if (badgeHideTimer) { clearTimeout(badgeHideTimer); timers.delete(badgeHideTimer); badgeHideTimer = null; }
+          } else {
+            badgeBuildingId = null;
+            badgeEl.classList.remove('show');
+          }
+        } else if (type === 'buildingInteract') {
+          showToast(data.message || `${data.emoji || ''} ${data.name || ''} 반응!`, 1900);
+          // 연구소: 들어가면 스티커판이 잠깐 열리고(4.2초 뒤 자동 닫힘), 배지 탭/경적이면 계속 열어 둠
+          if (data.kind === 'lab') openLabBoard(data.source === 'near' ? 4200 : 0);
+        } else if (type === 'eggWobble') {
+          eggPopEl.textContent = '톡톡… 🥚';
+          eggPopEl.classList.remove('show'); void eggPopEl.offsetWidth; eggPopEl.classList.add('show');
+          later(() => eggPopEl.classList.remove('show'), 900);
+        } else if (type === 'egg') {
+          eggPopEl.textContent = '톡! 🐣';
+          eggPopEl.classList.remove('show'); void eggPopEl.offsetWidth; eggPopEl.classList.add('show');
+          later(() => eggPopEl.classList.remove('show'), 1050);
+          showGreet(`🥚→${data.emoji} ${data.line || (data.baby + '가 인사해요!')}`);
+          later(() => { if (greetEl.textContent.includes('🥚→')) hideGreet(); }, 3000);
+        } else if (type === 'celebrate') {
+          starCountEl.textContent = String(data.count);
+          showCelebrateOverlay();
+        } else if (type === 'zone') {
+          showToast(`🗺️ 새 구역 발견: ${data.emoji} ${data.name} (${data.visited}/${data.total})`, 1700);
         }
       },
     });
@@ -253,11 +486,24 @@ export async function mountAdventureV4(root, ctx) {
 
     // ---- 경적 ----
     const hornBtn = $('#adv4-horn');
-    hornBtn.addEventListener('pointerdown', (e) => { if (engine) engine.unlockAudio(); });
+    hornBtn.addEventListener('pointerdown', () => { if (engine) engine.unlockAudio(); });
     hornBtn.addEventListener('click', (e) => {
       e.preventDefault();
       if (engine) { engine.unlockAudio(); engine.horn(); }
     });
+
+    // ---- 건물 상호작용 배지 탭 ----
+    badgeEl.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!engine) return;
+      if (badgeBuildingId) { engine.unlockAudio(); engine.interactBuilding(badgeBuildingId, 'tap'); }
+    });
+
+    // ---- 축하 오버레이 닫기 ----
+    $('#adv4-celebrate-ok').addEventListener('click', () => { playTick(); hideCelebrateOverlay(); });
+    // ---- 연구소 스티커판 닫기 ----
+    $('#adv4-lab-close').addEventListener('click', () => { playTick(); closeLabBoard(); });
+    labOverlayEl.addEventListener('click', (e) => { if (e.target === labOverlayEl) closeLabBoard(); });
 
     // ---- 복귀 ----
     $('#adv4-return').addEventListener('click', () => {

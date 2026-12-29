@@ -64,6 +64,9 @@ export class RacerEngine {
     this.frame = 0;
     this.timeScale = 1;
     this.controlMode = 'touch';
+    this.tiltAssist = false;        // v4.1: 터치 버튼 + 기울이기 동시 모드 (출발 시 바로 둘 다!)
+    this._tiltListening = false;    // v4.1: 센서 리스너 중복 등록 방지
+    this._pendingTiltAssist = false; // v4.1: iOS 권한 대기(첫 터치 게스처에서 요청)
     this.muted = false;
     this.keys = { left: false, right: false };
     this.touch = { left: false, right: false };
@@ -275,6 +278,8 @@ export class RacerEngine {
     if (mode !== 'tilt') {
       this._removeTilt();
       this.controlMode = 'touch';
+      this.tiltAssist = false;
+      this._pendingTiltAssist = false;
       this.tiltSteer = 0; this.tiltRaw = 0; this.tiltDeg = 0; this.tiltSource = 'none';
       return { ok: true, mode: 'touch' };
     }
@@ -287,6 +292,9 @@ export class RacerEngine {
     if (typeof DOE === 'undefined' && typeof DME === 'undefined') {
       return { ok: false, mode: this.controlMode, reason: 'unsupported' };
     }
+    // v4.1: 동시모드(assist)로 이미 리스너가 붙어 있어도 수동 '기울이기'로 전환하면
+    //       기존 리스너를 내렸다가 권한 절차 후 다시 1세트만 등록합니다.
+    if (this._tiltListening) this._removeTilt();
     // iOS 13+ 권한: 방향 센서와 움직임 센서 모두 안전하게 요청 (하나만 허락돼도 동작)
     // v3.0.1: 두 requestPermission을 순차 await 하면 첫 번째 await에서 user gesture가 만료되어
     // 두 번째가 거부될 수 있음 → 클릭 핸들러에서 즉시 둘을 동시에 호출하고 Promise.allSettled로 함께 기다림
@@ -310,6 +318,17 @@ export class RacerEngine {
     if (!grantedOrient && !grantedMotion) {
       return { ok: false, mode: this.controlMode, reason: 'denied' };
     }
+    this._resetTiltRuntime();
+    // v3.0.1: deviceorientation(상대)과 deviceorientationabsolute(절대)를 분리 등록 — 상대가 살아 있으면 절대는 무시(중복 방지)
+    this._attachTiltListeners();
+    this.controlMode = 'tilt';
+    this.tiltAssist = false;
+    this._pendingTiltAssist = false;
+    return { ok: true, mode: 'tilt', sources: { orient: grantedOrient, motion: grantedMotion } };
+  }
+
+  // v4.1: 기울이기 런타임 초기화 (공통)
+  _resetTiltRuntime() {
     this._tiltBase = null;
     this._tiltBaseBy = { orient: null, abs: null, motion: null };
     this._tiltDelta = 0;
@@ -333,15 +352,70 @@ export class RacerEngine {
     this.tiltSteer = 0;
     this.tiltDeg = 0;
     this.tiltSource = 'none';
-    // v3.0.1: deviceorientation(상대)과 deviceorientationabsolute(절대)를 분리 등록 — 상대가 살아 있으면 절대는 무시(중복 방지)
+  }
+
+  _attachTiltListeners() {
     if (!this._onOrient) this._onOrient = (e) => this._handleOrient(e, false);
     if (!this._onOrientAbs) this._onOrientAbs = (e) => this._handleOrient(e, true);
     if (!this._onMotion) this._onMotion = (e) => this._handleMotion(e);
+    if (this._tiltListening) return;
     window.addEventListener('deviceorientation', this._onOrient, true);
     window.addEventListener('deviceorientationabsolute', this._onOrientAbs, true);
     window.addEventListener('devicemotion', this._onMotion, true);
-    this.controlMode = 'tilt';
-    return { ok: true, mode: 'tilt', sources: { orient: grantedOrient, motion: grantedMotion } };
+    this._tiltListening = true;
+  }
+
+  // v4.1: 출발 시 '터치 + 기울이기 함께(both)' 모드
+  //  - Android Chrome/PC: 출발 즉시 센서 리스너 연결 (controlMode 는 'touch' 유지 → ◀ ▶ 버튼 그대로 + 기울기 동시 작동)
+  //  - iOS(권한 필요): 첫 터치 게스처에서 자동으로 권한 요청 (requestTiltAssistPermission)
+  async enableTiltAssist() {
+    if (this.disposed) return { ok: false, reason: 'disposed' };
+    if (this.controlMode === 'tilt' || this.tiltAssist || this._pendingTiltAssist) return { ok: true, mode: this.controlMode, assist: this.tiltAssist, pending: this._pendingTiltAssist };
+    if (typeof window !== 'undefined' && window.isSecureContext === false) return { ok: false, reason: 'insecure' };
+    const DOE = window.DeviceOrientationEvent;
+    const DME = window.DeviceMotionEvent;
+    if (typeof DOE === 'undefined' && typeof DME === 'undefined') return { ok: false, reason: 'unsupported' };
+    const needOrient = typeof DOE !== 'undefined' && typeof DOE.requestPermission === 'function';
+    const needMotion = typeof DME !== 'undefined' && typeof DME.requestPermission === 'function';
+    if (needOrient || needMotion) {
+      this._pendingTiltAssist = true;
+      return { ok: true, pending: true, mode: this.controlMode, assist: false };
+    }
+    this._resetTiltRuntime();
+    this._attachTiltListeners();
+    this.tiltAssist = true;
+    return { ok: true, mode: this.controlMode, assist: true };
+  }
+
+  // v4.1: iOS 첫 터치에서 자동 권한 요청 (동시 호출 + Promise.allSettled)
+  async requestTiltAssistPermission() {
+    if (!this._pendingTiltAssist || this.disposed) return { ok: false, skipped: true };
+    this._pendingTiltAssist = false;
+    if (typeof window !== 'undefined' && window.isSecureContext === false) return { ok: false, reason: 'insecure' };
+    const DOE = window.DeviceOrientationEvent;
+    const DME = window.DeviceMotionEvent;
+    if (typeof DOE === 'undefined' && typeof DME === 'undefined') return { ok: false, reason: 'unsupported' };
+    const needOrient = typeof DOE !== 'undefined' && typeof DOE.requestPermission === 'function';
+    const needMotion = typeof DME !== 'undefined' && typeof DME.requestPermission === 'function';
+    let grantedOrient = typeof DOE !== 'undefined';
+    let grantedMotion = typeof DME !== 'undefined';
+    if (needOrient || needMotion) {
+      const t0 = performance.now();
+      const ask = (ctor) => { try { return Promise.resolve(ctor.requestPermission()); } catch (err) { return Promise.reject(err); } };
+      const oJob = needOrient ? ask(DOE) : null;
+      const mJob = needMotion ? ask(DME) : null;
+      const settled = await Promise.allSettled([oJob, mJob].filter(Boolean));
+      let k = 0;
+      let oRes = 'n/a', mRes = 'n/a';
+      if (oJob) { const s = settled[k++]; grantedOrient = s.status === 'fulfilled' && s.value !== 'denied'; oRes = s.status + ':' + (s.status === 'fulfilled' ? s.value : (s.reason && s.reason.message) || 'error'); }
+      if (mJob) { const s = settled[k++]; grantedMotion = s.status === 'fulfilled' && s.value !== 'denied'; mRes = s.status + ':' + (s.status === 'fulfilled' ? s.value : (s.reason && s.reason.message) || 'error'); }
+      this._lastTiltPermission = { concurrent: true, assist: true, needOrient, needMotion, grantedOrient, grantedMotion, orient: oRes, motion: mRes, elapsedMs: +(performance.now() - t0).toFixed(1) };
+    }
+    if (!grantedOrient && !grantedMotion) return { ok: false, reason: 'denied', mode: this.controlMode, assist: false };
+    this._resetTiltRuntime();
+    this._attachTiltListeners();
+    this.tiltAssist = true;
+    return { ok: true, mode: this.controlMode, assist: true };
   }
 
   _removeTilt() {
@@ -350,6 +424,7 @@ export class RacerEngine {
       if (this._onOrientAbs) window.removeEventListener('deviceorientationabsolute', this._onOrientAbs, true);
       if (this._onMotion) window.removeEventListener('devicemotion', this._onMotion, true);
     } catch (_) { /* noop */ }
+    this._tiltListening = false;
     this._tiltBase = null;
     this._tiltBaseBy = { orient: null, abs: null, motion: null };
     this._tiltDelta = 0;
@@ -379,7 +454,7 @@ export class RacerEngine {
   }
 
   _handleOrient(e, isAbs = false) {
-    if (this.controlMode !== 'tilt' || this.disposed || !e) return;
+    if ((this.controlMode !== 'tilt' && !this.tiltAssist) || this.disposed || !e) return;
     const now = performance.now();
     const kind = isAbs ? 'abs' : 'orient';
     if (isAbs) {
@@ -410,7 +485,7 @@ export class RacerEngine {
   }
 
   _handleMotion(e) {
-    if (this.controlMode !== 'tilt' || this.disposed || !e) return;
+    if ((this.controlMode !== 'tilt' && !this.tiltAssist) || this.disposed || !e) return;
     const ag = e.accelerationIncludingGravity;
     if (!ag) return;
     const x = Number(ag.x), y = Number(ag.y), z = Number(ag.z);
@@ -565,7 +640,7 @@ export class RacerEngine {
       base: this._tiltBase == null ? null : +Number(this._tiltBase).toFixed(2),
       tiltRaw: +Number(this.tiltRaw || 0).toFixed(3),
       steer: +Number(this.tiltSteer || 0).toFixed(3),
-      steerInput: this.controlMode === 'tilt' ? +Number(this._inputSteer() || 0).toFixed(3) : 0,
+      steerInput: (this.controlMode === 'tilt' || this.tiltAssist) ? +Number(this._inputSteer() || 0).toFixed(3) : 0,
       ema: this._tiltEma == null ? null : +Number(this._tiltEma).toFixed(2),
       smooth: this._tiltSmooth == null ? null : +Number(this._tiltSmooth).toFixed(2),
       deadZone: TILT_DEAD_DEG, fullDeg: TILT_FULL_DEG, maxStep: TILT_MAX_STEP_DEG, emaAlpha: TILT_EMA_ALPHA,
@@ -612,7 +687,7 @@ export class RacerEngine {
     this.time += dt;
 
     // 기울이기: 센서 이벤트가 끊기면 조향을 부드럽게 가운데로
-    if (this.controlMode === 'tilt' && this._tiltAt && performance.now() - this._tiltAt > 450 && this.tiltRaw !== 0) {
+    if ((this.controlMode === 'tilt' || this.tiltAssist) && this._tiltAt && performance.now() - this._tiltAt > 450 && this.tiltRaw !== 0) {
       this.tiltRaw *= Math.exp(-dt * 8);
       if (Math.abs(this.tiltRaw) < 0.01) this.tiltRaw = 0;
     }
@@ -642,7 +717,7 @@ export class RacerEngine {
     // 터치/키보드가 눌리면 기울이기 모드에서도 그쪽을 우선 (작은 보조 버튼)
     const k = ((this.touch.right || this.keys.right) ? 1 : 0) - ((this.touch.left || this.keys.left) ? 1 : 0);
     if (k !== 0) return k;
-    if (this.controlMode === 'tilt') return this.tiltSteer;
+    if (this.controlMode === 'tilt' || this.tiltAssist) return this.tiltSteer;
     return 0;
   }
 
@@ -970,6 +1045,7 @@ export class RacerEngine {
       hornCount: this.hornCount,
       bumpCount: this.bumpCount,
       controlMode: this.controlMode,
+      tiltAssist: !!this.tiltAssist,
       tiltRaw: this.tiltRaw,
       tiltDeg: this.tiltDeg,
       tiltSource: this.tiltSource,
