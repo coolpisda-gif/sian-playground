@@ -12,6 +12,8 @@ import {
   EGGS, EGG_RADIUS, EGG_WOBBLE_TIME, eggFootprints, bridgeDeckCenter,
   INTERACTION, resolveCarPosition, clearanceAt, shapeList,
 } from './worldData.js';
+// v5.0: 미니게임 완성 결과(공룡 집·새 다리·꾸미기)를 공룡섬에 영구 표시 (읽기 전용, meta.minigames)
+import { normalizeMinigames, ISLAND_HOUSE, ISLAND_BRIDGE, DECOR_PADS } from '../minigames/data.js';
 
 const TAU = Math.PI * 2;
 const D2R = Math.PI / 180;
@@ -161,6 +163,12 @@ export class AdventureV4Engine {
     this.debug = opts.debug != null ? !!opts.debug
       : (typeof window !== 'undefined' && (parseDebugFlag(location.search, location.hash) || window.__ADV4_DEBUG === true));
     this.debugDrawCount = 0;
+    this.builtDrawCount = 0;
+    // v5.0: 미니게임 영구 구조물 (meta.minigames.built / decor)
+    this.mg = normalizeMinigames(opts.meta && opts.meta.minigames);
+    this.builtItems = [];
+    this.builtGround = [];
+    this.setMinigames(this.mg);
 
     // --- 위치·상태 ---
     const adv = (opts.meta && opts.meta.adventureV4) || {};
@@ -344,12 +352,31 @@ export class AdventureV4Engine {
     this._startLoop();
   }
 
+  // ---------- v5.0: 미니게임 완성 구조물 새로고침 ----------
+  setMinigames(raw) {
+    this.mg = normalizeMinigames(raw);
+    this.builtItems = [];
+    this.builtGround = [];
+    if (this.mg.built.house) {
+      this.builtItems.push({ kind: 'house', x: ISLAND_HOUSE.x, z: ISLAND_HOUSE.z, h: ISLAND_HOUSE.h });
+    }
+    for (const d of this.mg.decor) {
+      const p = DECOR_PADS[d.pad];
+      if (!p) continue;
+      if (d.kind === 'flowers') this.builtGround.push({ kind: 'flowers', x: p.x, z: p.z });
+      else this.builtItems.push({ kind: 'decor', decorKind: d.kind, x: p.x, z: p.z });
+    }
+    return this.mg;
+  }
+
   // ---------- 에셋 로드 ----------
   async _loadAssets() {
     const jobs = SPRITE_NAMES.map(async (name) => {
       const img = await loadImage(ASSET_DIR + name + '.webp');
       if (img) { this.images[name] = img; this.spritesLoaded++; }
     });
+    // v5.0: 공룡 집 이미지 (spritesLoaded 에는 포함하지 않아 v4.1 스프라이트 42장 검증 유지)
+    jobs.push(loadImage('./assets/minigames/dino_house.webp').then((img) => { if (img) this.images.mg_dino_house = img; }));
     jobs.push((async () => {
       try {
         const res = await fetch(ASSET_DIR + 'glb_sprites.json');
@@ -1231,6 +1258,10 @@ export class AdventureV4Engine {
         if (p.kind === 'bridge' || p.kind === 'flowers') continue;
         if (p.x > vx0 - 160 && p.x < vx1 + 160 && p.z > vz0 - 60 && p.z < vz1 + 300) items.push({ kind: 'prop', ref: p, sortY: p.z });
       }
+      // v5.0: 미니게임 완성 구조물 (공룡 집·꾸미기 나무/가로등/놀이터)
+      for (const b of (this.builtItems || [])) {
+        if (b.x > vx0 - 300 && b.x < vx1 + 300 && b.z > vz0 - 80 && b.z < vz1 + 340) items.push({ kind: 'built', ref: b, sortY: b.z });
+      }
       // 숨은 공룡 알
       for (const e of this.eggs) {
         if (e.x > vx0 && e.x < vx1 && e.z > vz0 && e.z < vz1) items.push({ kind: 'egg', ref: e, sortY: e.z });
@@ -1257,6 +1288,7 @@ export class AdventureV4Engine {
         else if (it.kind === 'egg') this._drawEgg(ctx, it.ref);
         else if (it.kind === 'star') this._drawStar(ctx, it.ref);
         else if (it.kind === 'dino') this._drawDino(ctx, it.ref);
+        else if (it.kind === 'built') this._drawBuilt(ctx, it.ref);
         else if (it.kind === 'car') this._drawCar(ctx, it.ref);
       }
       // 건물 이름표 (가장 위 레이어, 반투명) — 전체 보기(overview)에서는 이름표를 그리지 않음
@@ -1351,6 +1383,16 @@ export class AdventureV4Engine {
     if (bridge) {
       const k = PROP_KINDS.bridge;
       this._drawSprite(ctx, this.images.bridge, bridge.x, bridge.z, k.h, { rot: bridge.rot || 0 });
+    }
+    // v5.0: 미니게임 B-4 완성 새 다리 (강 중류 · 통행 가능)
+    if (this.mg && this.mg.built.bridge) {
+      this._drawSprite(ctx, this.images.bridge, ISLAND_BRIDGE.x, ISLAND_BRIDGE.z, ISLAND_BRIDGE.h, { rot: ISLAND_BRIDGE.rot });
+    }
+    // v5.0: 미니게임 B-5 꾸미기 꽃 (지면 장식 레이어)
+    for (const dg of (this.builtGround || [])) {
+      if (dg.x < vx0 - 120 || dg.x > vx1 + 120 || dg.z < vz0 - 40 || dg.z > vz1 + 120) continue;
+      const sway = Math.sin(t * 1.3 + dg.x * 0.012 + dg.z * 0.01) * 0.012;
+      this._drawSprite(ctx, this.images.flowers, dg.x, dg.z, 72, { rot: sway });
     }
     // 2) 꽃: 낮은 지면 장식이라 항상 오브젝트 아래 레이어 (차를 가리지 않음)
     for (const p of PROPS) {
@@ -1457,6 +1499,13 @@ export class AdventureV4Engine {
       } else if (it.kind === 'egg') {
         const e = it.ref; if (e.hatched) continue;
         x = e.x; z = e.z + 2; rx = 28; rz = 12; a = 0.5;
+      } else if (it.kind === 'built') {
+        const b = it.ref; x = b.x; z = b.z + 4;
+        if (b.kind === 'house') { rx = 100; rz = 32; a = 0.5; }
+        else if (b.decorKind === 'tree') { rx = 60; rz = 20; a = 0.42; }
+        else if (b.decorKind === 'lamp') { rx = 26; rz = 10; a = 0.36; }
+        else if (b.decorKind === 'playground') { rx = 106; rz = 26; a = 0.36; }
+        else continue;
       } else continue;
       ctx.globalAlpha = a;
       ctx.drawImage(this.shadowSprite, x - rx, z - rz, rx * 2, rz * 2);
@@ -1515,6 +1564,63 @@ export class AdventureV4Engine {
     }
     const alpha = this._canopyAlpha(p, k);
     this._drawSprite(ctx, img, p.x, p.z, k.h, { rot: sway, alpha });
+  }
+
+  // v5.0: 미니게임 완성 구조물 — 공룡 집(dino_house.webp) · 꾸미기 나무/가로등/놀이터
+  _drawBuilt(ctx, b) {
+    this.builtDrawCount = (this.builtDrawCount || 0) + 1;
+    if (b.kind === 'house') {
+      const img = this.images.mg_dino_house;
+      if (img) this._drawSprite(ctx, img, b.x, b.z, b.h);
+      if (!this.overview) {
+        const reach = 130;
+        if (Math.hypot(this.car.x - b.x, this.car.z - b.z) > reach + 90) this._drawLabel(ctx, b.x, b.z - b.h - 18, '🏠 공룡 집');
+      }
+      return;
+    }
+    const k = b.decorKind;
+    if (k === 'tree') {
+      const sway = Math.sin(this.time * 1.3 + b.x * 0.012 + b.z * 0.01) * 0.014;
+      this._drawSprite(ctx, this.images.tree_green, b.x, b.z, 158, { rot: sway });
+    } else if (k === 'lamp') {
+      this._drawIslandLamp(ctx, b.x, b.z);
+    } else if (k === 'playground') {
+      this._drawIslandPlayground(ctx, b.x, b.z);
+    }
+  }
+  _drawIslandLamp(ctx, x, z) {
+    const h = 178, t = this.time;
+    ctx.save();
+    ctx.fillStyle = '#7a5a3a'; ctx.strokeStyle = '#4a3420'; ctx.lineWidth = 4;
+    roundRectPath(ctx, x - 8, z - h, 16, h, 8); ctx.fill(); ctx.stroke();
+    roundRectPath(ctx, x - 24, z - 15, 48, 15, 6); ctx.fill(); ctx.stroke();
+    const glow = ctx.createRadialGradient(x, z - h - 8, 2, x, z - h - 8, 76);
+    glow.addColorStop(0, `rgba(255,240,150,${0.55 + Math.sin(t * 2.2) * 0.12})`); glow.addColorStop(1, 'rgba(255,240,150,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, z - h - 8, 76, 0, TAU); ctx.fill();
+    roundRectPath(ctx, x - 20, z - h - 38, 40, 40, 10); ctx.fillStyle = '#fff2a0'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#c99a30'; ctx.stroke();
+    ctx.fillStyle = '#c98a30'; ctx.beginPath(); ctx.moveTo(x - 27, z - h - 34); ctx.lineTo(x, z - h - 56); ctx.lineTo(x + 27, z - h - 34); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  _drawIslandPlayground(ctx, x, z) {
+    const t = this.time, h = 178;
+    ctx.save();
+    // 미끄럼틀
+    ctx.fillStyle = '#ffd23c'; ctx.strokeStyle = '#b07a10'; ctx.lineWidth = 4;
+    roundRectPath(ctx, x - 68, z - h, 12, h, 6); ctx.fill(); ctx.stroke();
+    roundRectPath(ctx, x - 14, z - h, 12, h, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff8fb8'; roundRectPath(ctx, x - 78, z - h - 9, 88, 19, 9); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#4aaee8'; ctx.lineWidth = 20; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 2, z - h + 8); ctx.quadraticCurveTo(x + 50, z - h * 0.55, x + 62, z - 8); ctx.stroke();
+    ctx.strokeStyle = '#8fd8ff'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(x - 2, z - h + 8); ctx.quadraticCurveTo(x + 50, z - h * 0.55, x + 62, z - 8); ctx.stroke();
+    // 그네
+    ctx.strokeStyle = '#8a6a48'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(x + 78, z); ctx.lineTo(x + 88, z - 112); ctx.lineTo(x + 130, z - 112); ctx.lineTo(x + 140, z); ctx.stroke();
+    const sw = Math.sin(t * 2.2) * 10;
+    ctx.strokeStyle = '#6a7a8a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x + 100, z - 112); ctx.lineTo(x + 100 + sw, z - 44); ctx.moveTo(x + 120, z - 112); ctx.lineTo(x + 120 + sw, z - 44); ctx.stroke();
+    ctx.fillStyle = '#ff6b6b'; roundRectPath(ctx, x + 88 + sw, z - 48, 44, 12, 6); ctx.fill();
+    ctx.restore();
   }
 
   // v4.1: 숨은 공룡 알 — 톡톡 흔들리다 깨지는 연출
@@ -1847,6 +1953,7 @@ export class AdventureV4Engine {
     const items = [];
     for (const b of BUILDINGS) items.push({ kind: 'building', ref: b, sortY: b.z });
     for (const p of PROPS) { if (p.kind === 'bridge' || p.kind === 'flowers') continue; items.push({ kind: 'prop', ref: p, sortY: p.z }); }
+    for (const b of (this.builtItems || [])) items.push({ kind: 'built', ref: b, sortY: b.z });
     for (const e of this.eggs) items.push({ kind: 'egg', ref: e, sortY: e.z });
     for (const s of this.stars) if (!s.collected) items.push({ kind: 'star', ref: s, sortY: s.z });
     for (const d of this.dinos) items.push({ kind: 'dino', ref: d, sortY: d.z });
@@ -1857,6 +1964,7 @@ export class AdventureV4Engine {
       else if (it.kind === 'egg') this._drawEgg(ctx, it.ref);
       else if (it.kind === 'star') this._drawStar(ctx, it.ref);
       else if (it.kind === 'dino') this._drawDino(ctx, it.ref);
+      else if (it.kind === 'built') this._drawBuilt(ctx, it.ref);
     }
     // 차
     this._drawCar(ctx, this.car);
@@ -2153,6 +2261,13 @@ export class AdventureV4Engine {
       celebrateVoicePlayed: this.celebrateVoicePlayed,
       hornTone: this.hornTone,
       dinoStyles: this.dinos.map((d) => ({ id: d.def.id, style: d.def.greetStyle })),
+      // ---- v5.0 미니게임 영구 반영 상태 ----
+      minigames: {
+        house: !!(this.mg && this.mg.built.house), bridge: !!(this.mg && this.mg.built.bridge),
+        decor: this.mg ? this.mg.decor.map((d) => ({ ...d })) : [],
+        items: (this.builtItems || []).map((b) => ({ kind: b.kind, decorKind: b.decorKind || null, x: b.x, z: b.z })),
+        ground: (this.builtGround || []).length, drewBuilt: this.builtDrawCount || 0,
+      },
     };
   }
 

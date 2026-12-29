@@ -1,6 +1,6 @@
 // 시안이의 꼬마 놀이터 — Service Worker (자동 생성: scripts/build_sw.py)
 // 완전 오프라인: 모든 HTML/CSS/JS/이미지/음성을 미리 캐시하고 캐시 우선으로 응답합니다.
-const VERSION = 'v9d2763ea20';
+const VERSION = 'vb480fcd06f';
 const CACHE_NAME = 'sian-playground-' + VERSION;
 const PRECACHE = [
   "./",
@@ -195,6 +195,14 @@ const PRECACHE = [
   "./assets/icons/icon-180.png",
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512.png",
+  "./assets/minigames/baby_dino.webp",
+  "./assets/minigames/dino_house.webp",
+  "./assets/minigames/fossil_skeleton.webp",
+  "./assets/minigames/veh_crane.webp",
+  "./assets/minigames/veh_dump.webp",
+  "./assets/minigames/veh_excavator.webp",
+  "./assets/minigames/veh_fire.webp",
+  "./assets/minigames/veh_tow.webp",
   "./assets/racer/cars/car_bulldozer.webp",
   "./assets/racer/cars/car_bus.webp",
   "./assets/racer/cars/car_dino.webp",
@@ -266,6 +274,16 @@ const PRECACHE = [
   "./src/games/adventure/engine.js",
   "./src/games/adventure/world3d.js",
   "./src/games/coloring/engine.js",
+  "./src/games/minigames/assets.js",
+  "./src/games/minigames/audio.js",
+  "./src/games/minigames/base.js",
+  "./src/games/minigames/data.js",
+  "./src/games/minigames/hub.js",
+  "./src/games/minigames/missions/build.js",
+  "./src/games/minigames/missions/explore.js",
+  "./src/games/minigames/missions/index.js",
+  "./src/games/minigames/missions/rescue.js",
+  "./src/games/minigames/missions/versus.js",
   "./src/games/racer/cars3d.js",
   "./src/games/racer/data.js",
   "./src/games/racer/engine.js",

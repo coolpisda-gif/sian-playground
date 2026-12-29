@@ -6,6 +6,9 @@
 import { playTick } from '../core/audio.js';
 import { AdventureV4Engine, parseDebugFlag } from '../games/adventure-v4/engine.js';
 import { STAR_TOTAL, zoneFor, DINO_DEFS, ZONE_TOTAL, EGGS } from '../games/adventure-v4/worldData.js';
+// v5.0: 4대 미니게임 19미션 허브 (meta.minigames 독립 저장 · 공룡 집/다리/꾸미기 영구 반영)
+import { MinigameHub } from '../games/minigames/hub.js';
+import { gameForZone, gameDef, starTotal, MISSION_TOTAL } from '../games/minigames/data.js';
 
 const MUTE_KEY = 'sian:adventure-v4-muted';
 const STYLE_ID = 'adv4-style';
@@ -135,6 +138,26 @@ const STYLE_TEXT = `
 }
 .adv4-lab-card button:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(20, 70, 130, .45); }
 
+/* v5.0: 🎮 미션 허브 버튼 · 구역별 미니게임 바로 열기 배지 */
+.adv4-mission-chip {
+  background: linear-gradient(180deg, #ffefb0, #ffc24a); color: #6a4200; border-color: #fff;
+  box-shadow: 0 3px 0 rgba(150, 90, 0, .4), 0 4px 14px rgba(0, 0, 0, .16);
+}
+.adv4-mission-chip small { font-size: .82em; font-weight: 900; color: #a85a00; margin-left: 2px; }
+.adv4-mission-chip:active { transform: translateY(2px); }
+.adv4-zone-mission {
+  position: absolute; right: 14px; top: 170px; z-index: 7;
+  border: 3px solid #fff; border-radius: 999px; padding: 9px 18px;
+  background: linear-gradient(180deg, #d4f7dc, #7fd48f); color: #1f5a32;
+  font-family: inherit; font-weight: 900; font-size: clamp(13px, 1.15vw, 17px);
+  box-shadow: 0 5px 0 rgba(30, 90, 50, .35), 0 8px 18px rgba(0, 0, 0, .18);
+  cursor: pointer; white-space: nowrap; visibility: hidden; opacity: 0; transform: translateY(6px);
+  transition: opacity .18s, transform .18s, visibility .18s;
+}
+.adv4-zone-mission.show { visibility: visible; opacity: 1; transform: translateY(0); }
+.adv4-zone-mission:active { transform: translateY(3px); }
+@media (max-width: 900px) { .adv4-zone-mission { top: 138px; padding: 7px 12px; } }
+
 /* 태블릿 가로모드 미세 조정 — 화면 중앙 시야를 가리지 않도록 */
 @media (max-width: 900px) {
   .adv-buttons-left { gap: 8px; left: 10px; bottom: 10px; }
@@ -189,6 +212,7 @@ export async function mountAdventureV4(root, ctx) {
         <div class="adv-hud adv-top">
           <button class="adv-chip adv-home" id="adv4-home" type="button" aria-label="홈으로 돌아가기">🏠 홈으로</button>
           <button class="adv-chip adv-return" id="adv4-return" type="button" aria-label="마지막 안전한 곳으로 복귀">↺ 복귀</button>
+          <button class="adv-chip adv4-mission-chip" id="adv4-missions" type="button" aria-label="미니게임 미션 허브 열기">🎮 미션 <small id="adv4-missions-stars">⭐ 0/${MISSION_TOTAL}</small></button>
           <div class="adv-zone" id="adv4-zone" aria-live="polite"><span id="adv4-zone-emoji">🏘️</span> <b id="adv4-zone-name">공룡 마을 광장</b></div>
           <div class="adv-top-right">
             <div class="adv-chip adv-stars" id="adv4-stars" aria-label="모은 별">⭐ <b id="adv4-star-count">${startStars}</b> / ${STAR_TOTAL}</div>
@@ -206,6 +230,7 @@ export async function mountAdventureV4(root, ctx) {
         <div class="adv4-egg-pop" id="adv4-egg-pop" aria-hidden="true">톡! 🐣</div>
 
         <button class="adv4-building-badge" id="adv4-building-badge" type="button" aria-live="polite"></button>
+        <button class="adv4-zone-mission" id="adv4-zone-mission" type="button" aria-label="이 구역의 미니게임 바로 열기"></button>
 
         <div class="adv-buttons-left" aria-label="좌우 회전·점프 버튼">
           <button class="adv-round adv-turn" id="adv4-left" type="button" aria-label="왼쪽으로 회전"><span aria-hidden="true">◀</span></button>
@@ -269,6 +294,8 @@ export async function mountAdventureV4(root, ctx) {
   const clearTimers = () => { for (const id of timers) clearTimeout(id); timers.clear(); };
 
   let engine = null;
+  let hub = null;
+  let releaseHoldInputs = () => {};
   let hudTimer = null;
   let winUpHandler = null;
   let winBlurHandler = null;
@@ -331,6 +358,44 @@ export async function mountAdventureV4(root, ctx) {
   };
 
   const debugFlag = parseDebugFlag(location.search, location.hash) || window.__ADV4_DEBUG === true;
+
+  // v5.0: 미니게임 허브 (같은 화면 위 오버레이 · 열려 있는 동안 공룡섬 엔진은 잠시 멈춤)
+  const missionsBtn = $('#adv4-missions');
+  const missionsStarsEl = $('#adv4-missions-stars');
+  const zoneMissionBtn = $('#adv4-zone-mission');
+  let zoneMissionGame = null;
+  const updateMissionStarBadge = () => {
+    if (!hub) return;
+    const n = starTotal(hub.state);
+    if (missionsStarsEl) missionsStarsEl.textContent = `⭐ ${n}/${MISSION_TOTAL}`;
+  };
+  try {
+    hub = new MinigameHub({
+      storage: ctx.storage,
+      container: root,
+      onOpenChange: (open) => {
+        if (open) {
+          releaseHoldInputs();
+          if (engine) { engine.clearInput(); engine.setPaused(true); }
+        } else {
+          if (engine) {
+            engine.setMinigames(ctx.storage.getMeta().minigames);
+            engine.setPaused(false);
+          }
+          updateMissionStarBadge();
+        }
+      },
+    });
+    hub.onBuiltChange((mg) => { if (engine) engine.setMinigames(mg); });
+    updateMissionStarBadge();
+    missionsBtn.addEventListener('click', () => { playTick(); if (hub) hub.open(null); });
+    zoneMissionBtn.addEventListener('click', () => {
+      playTick();
+      if (hub && zoneMissionGame) hub.open(zoneMissionGame);
+    });
+  } catch (err) {
+    console.error('[minigames] 미니게임 허브를 만들지 못했어요', err);
+  }
 
   try {
     engine = new AdventureV4Engine(canvas, {
@@ -479,6 +544,7 @@ export async function mountAdventureV4(root, ctx) {
     };
     winBlurHandler = () => releaseAllInputs();
     visHandler = () => { if (document.hidden) releaseAllInputs(); };
+    releaseHoldInputs = releaseAllInputs;
     window.addEventListener('pointerup', winUpHandler);
     window.addEventListener('pointercancel', winUpHandler);
     window.addEventListener('blur', winBlurHandler);
@@ -543,6 +609,18 @@ export async function mountAdventureV4(root, ctx) {
         zoneEmojiEl.textContent = z.emoji;
         zoneNameEl.textContent = z.name;
       }
+      // v5.0: 구역에 들어가면 그 구역의 미니게임 바로 열기 배지
+      const gid = gameForZone(z.id);
+      if (gid !== zoneMissionGame) {
+        zoneMissionGame = gid;
+        if (gid) {
+          const g = gameDef(gid);
+          zoneMissionBtn.innerHTML = `${g.emoji} ${g.title} 열기 🎮`;
+          zoneMissionBtn.classList.add('show');
+        } else {
+          zoneMissionBtn.classList.remove('show');
+        }
+      }
     }, 140);
     stageEl.classList.add('running');
     {
@@ -556,6 +634,7 @@ export async function mountAdventureV4(root, ctx) {
   function disposeEngine() {
     if (hudTimer) { clearInterval(hudTimer); hudTimer = null; }
     clearTimers();
+    if (hub) { try { hub.destroy(); } catch (_) { /* noop */ } hub = null; }
     if (winUpHandler) {
       window.removeEventListener('pointerup', winUpHandler);
       window.removeEventListener('pointercancel', winUpHandler);
@@ -573,6 +652,8 @@ export async function mountAdventureV4(root, ctx) {
   return {
     get adventure() { return engine; },
     get engine() { return engine; },
+    get hub() { return hub; },
+    get minigames() { return hub; },
     destroy() {
       disposeEngine();
       try { ctx.audio.stop(); } catch (_) { /* noop */ }

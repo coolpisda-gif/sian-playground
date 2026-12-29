@@ -13,7 +13,7 @@
 //  6) 별 10개 축하 · 건물 4곳 상호작용(interact) · 숨은 공룡 알 3개(EGGS) · 탐험 구역(ZONES)
 //  7) 디버그 모드(debug) · 겹치는 충돌 영역 0 · HUD 여백
 
-export const APP_BUILD = '4.1.0';
+export const APP_BUILD = '5.0.0';
 
 export const WORLD = {
   w: 2400,

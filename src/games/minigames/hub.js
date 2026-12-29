@@ -1,0 +1,621 @@
+// v5.0 미니게임 허브 — 4대 미니게임 · 19미션 목록/별/체크 · 차량 6종 차고 · 미션 화면 · 완료 축하 · meta.minigames 저장
+import {
+  GAME_DEFS, MISSION_DEFS, MISSION_TOTAL, VEHICLES, missionDef, missionsOfGame, gameDef, vehicleDef,
+  defaultMinigames, normalizeMinigames, starTotal, DINO_INFO,
+} from './data.js';
+import { loadMinigameAssets } from './assets.js';
+import { sayVoice, playCelebrateMp3, sfx, unlockMinigameAudio, setMinigameMuted, isMinigameMuted, stopVoice } from './audio.js';
+import { MISSION_CLASSES } from './missions/index.js';
+
+const STYLE_ID = 'mg-style';
+
+const STYLE_TEXT = `
+.mg-root { position: fixed; inset: 0; z-index: 60; display: none; font-family: "Jua", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; color: #3a2a1a; background: #eaf7ff; user-select: none; -webkit-user-select: none; }
+.mg-root.open { display: block; }
+.mg-root button { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mg-hub { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 12px 16px 10px; box-sizing: border-box; overflow: hidden;
+  background: radial-gradient(circle at 18% 0%, #d9f1ff 0%, #f3fbff 42%, #fff6df 100%); }
+.mg-hub-head { display: flex; align-items: center; gap: 12px; }
+.mg-hub-head h1 { margin: 0; font-size: clamp(22px, 2.3vw, 34px); font-weight: 900; color: #2f5c86; letter-spacing: -.01em; flex: 1; text-align: center; }
+.mg-hub-stars { display: inline-flex; align-items: center; gap: 6px; height: 46px; padding: 0 18px; border-radius: 999px; background: #fff; border: 3px solid #ffd76a;
+  font-weight: 900; font-size: clamp(16px, 1.5vw, 21px); color: #b56a00; box-shadow: 0 4px 0 rgba(190,120,20,.25); white-space: nowrap; }
+.mg-hub-stars b { font-size: 1.2em; color: #e07a00; }
+.mg-round-btn { border: 3px solid rgba(255,255,255,.95); border-radius: 999px; height: 46px; padding: 0 18px; font-weight: 900; font-size: clamp(14px, 1.3vw, 18px);
+  color: #fff; background: linear-gradient(180deg, #7cc4f4, #3b8fd8); box-shadow: 0 4px 0 rgba(20,70,120,.35); white-space: nowrap; }
+.mg-round-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(20,70,120,.35); }
+.mg-hub-intro { text-align: center; font-weight: 800; font-size: clamp(13px, 1.2vw, 17px); color: #5f7a90; margin: 2px 0 6px; }
+.mg-games { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; min-height: 0; }
+.mg-gamecol { display: flex; flex-direction: column; min-height: 0; border-radius: 22px; padding: 8px; background: rgba(255,255,255,.72); border: 3px solid rgba(255,255,255,.95);
+  box-shadow: 0 6px 0 rgba(90,120,150,.16), 0 10px 22px rgba(60,90,120,.12); }
+.mg-gamecol.col-active { box-shadow: 0 0 0 4px #ffd23c, 0 6px 0 rgba(90,120,150,.16), 0 10px 22px rgba(60,90,120,.12); }
+.mg-gamehead { display: flex; align-items: center; gap: 8px; padding: 4px 6px 8px; }
+.mg-gamehead .g-emoji { width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 26px; background: var(--soft, #eef); }
+.mg-gamehead .g-body { flex: 1; min-width: 0; }
+.mg-gamehead h2 { margin: 0; font-size: clamp(15px, 1.45vw, 20px); font-weight: 900; color: var(--c, #333); line-height: 1.15; }
+.mg-gamehead small { display: block; font-size: clamp(10px, .95vw, 13px); color: #6a7f90; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-gamehead .g-prog { font-size: clamp(11px, 1vw, 14px); font-weight: 900; color: #7a6a4a; background: #fff; border-radius: 999px; padding: 4px 9px; white-space: nowrap; border: 2px solid #ffe0a8; }
+.mg-mlist { display: flex; flex-direction: column; gap: 7px; flex: 1; min-height: 0; }
+.mg-mcard { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border-radius: 16px; padding: 7px 9px; border: 3px solid #fff;
+  background: linear-gradient(180deg, #ffffff, #f2f8ff); box-shadow: 0 3px 0 rgba(70,110,150,.2); color: #30485e; flex: 1; min-height: 0; }
+.mg-mcard:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(70,110,150,.2); }
+.mg-mcard .m-emoji { width: 48px; height: 48px; border-radius: 14px; background: var(--soft, #def); display: flex; align-items: center; justify-content: center; font-size: 28px; flex: none; }
+.mg-mcard .m-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mg-mcard .m-id { font-size: clamp(10px, .95vw, 12px); font-weight: 900; color: var(--c, #3a8); }
+.mg-mcard .m-title { font-size: clamp(13px, 1.22vw, 17px); font-weight: 900; line-height: 1.12; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mg-mcard .m-veh { font-size: clamp(10px, .95vw, 12px); font-weight: 800; color: #7f8d9b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mg-mcard .m-mark { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: none; width: 42px; }
+.mg-mcard .m-star { font-size: 22px; line-height: 1; filter: grayscale(1); opacity: .35; }
+.mg-mcard .m-check { font-size: 15px; line-height: 1; opacity: .25; }
+.mg-mcard.done { border-color: #9ee3ac; background: linear-gradient(180deg, #f6fff7, #e2f9e6); box-shadow: 0 3px 0 rgba(50,140,80,.25); }
+.mg-mcard.done .m-star { filter: none; opacity: 1; }
+.mg-mcard.done .m-check { opacity: 1; }
+
+/* ---------- 미션 화면 ---------- */
+.mg-mission { position: absolute; inset: 0; display: none; overflow: hidden; background: #22303a; }
+.mg-mission.open { display: block; }
+#mg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.mg-top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; pointer-events: none; }
+.mg-top > * { pointer-events: auto; }
+.mg-titlewrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+.mg-title { padding: 7px 22px; border-radius: 999px; background: rgba(255,255,255,.95); border: 3px solid #fff; box-shadow: 0 4px 0 rgba(80,60,30,.22), 0 6px 16px rgba(0,0,0,.16);
+  font-weight: 900; font-size: clamp(16px, 1.7vw, 23px); color: #3a4a5c; white-space: nowrap; max-width: 72vw; overflow: hidden; text-overflow: ellipsis; }
+.mg-progress-row { display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.mg-progress-track { width: clamp(180px, 22vw, 300px); height: 20px; border-radius: 999px; background: rgba(255,255,255,.82); border: 3px solid #fff; box-shadow: 0 3px 0 rgba(80,60,30,.18); overflow: hidden; }
+.mg-progress-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #ffd23c, #ff9a2e); transition: width .25s ease; }
+.mg-progress-label { min-width: 46px; text-align: left; font-weight: 900; font-size: clamp(14px, 1.3vw, 18px); color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.4); }
+.mg-top-right { display: flex; align-items: center; gap: 8px; }
+.mg-star-chip { display: inline-flex; align-items: center; gap: 4px; height: 46px; padding: 0 14px; border-radius: 999px; background: #fff; border: 3px solid #ffd76a; font-weight: 900; font-size: 17px; color: #b56a00; box-shadow: 0 4px 0 rgba(190,120,20,.25); white-space: nowrap; }
+.mg-star-chip.on { background: #fff4c2; }
+.mg-caption { position: absolute; left: 50%; bottom: 152px; transform: translateX(-50%) translateY(8px); z-index: 6; max-width: 78vw; padding: 10px 24px; border-radius: 999px;
+  background: rgba(255,255,255,.96); border: 3px solid #ffe0a8; color: #5a3a1e; font-weight: 900; font-size: clamp(15px, 1.5vw, 21px); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 5px 16px rgba(0,0,0,.2); opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; }
+.mg-caption.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.mg-actions { position: absolute; left: 0; right: 0; bottom: 12px; z-index: 7; display: flex; align-items: flex-end; justify-content: center; gap: 12px; padding: 0 116px; pointer-events: none; flex-wrap: nowrap; }
+.mg-act { pointer-events: auto; border: 5px solid rgba(255,255,255,.95); border-radius: 28px; min-width: clamp(112px, 9.5vw, 150px); height: clamp(84px, 7.4vw, 104px); padding: 4px 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: #fff; font-weight: 900; font-size: clamp(15px, 1.35vw, 20px);
+  text-shadow: 0 2px 4px rgba(0,0,0,.28); box-shadow: 0 6px 0 rgba(0,0,0,.22), 0 8px 18px rgba(0,0,0,.2); touch-action: manipulation; transition: transform .06s, filter .06s; }
+.mg-act .a-emoji { font-size: clamp(26px, 2.5vw, 36px); line-height: 1; }
+.mg-act.big { min-width: clamp(150px, 13vw, 196px); height: clamp(96px, 8.4vw, 118px); border-radius: 32px; }
+.mg-act.big .a-emoji { font-size: clamp(32px, 3vw, 44px); }
+.mg-act:active, .mg-act.pressed { transform: translateY(4px) scale(.96); filter: brightness(1.1); box-shadow: 0 2px 0 rgba(0,0,0,.22); }
+.mg-act.off { filter: grayscale(.8) opacity(.6); }
+.mg-act.t-blue { background: radial-gradient(circle at 35% 25%, #8fd0ff, #3b8fd8); }
+.mg-act.t-green { background: radial-gradient(circle at 35% 25%, #8de8a0, #2ea85a); }
+.mg-act.t-orange { background: radial-gradient(circle at 35% 25%, #ffc36b, #f08a1c); }
+.mg-act.t-red { background: radial-gradient(circle at 35% 25%, #ff8f8f, #e04545); }
+.mg-act.t-pink { background: radial-gradient(circle at 35% 25%, #ffa8d4, #e458a4); }
+.mg-act.t-purple { background: radial-gradient(circle at 35% 25%, #c7a6ff, #8a5ce0); }
+.mg-act.t-yellow { background: radial-gradient(circle at 35% 25%, #ffe884, #f0b400); color: #6a4200; text-shadow: 0 1px 2px rgba(255,255,255,.5); }
+.mg-act.t-brown { background: radial-gradient(circle at 35% 25%, #d6a26a, #9a6228); }
+.mg-act.t-cyan { background: radial-gradient(circle at 35% 25%, #86e7ef, #2ca9bd); }
+.mg-act.t-gray { background: radial-gradient(circle at 35% 25%, #c9cfd6, #8b96a3); }
+
+.mg-garage { position: absolute; left: 8px; top: 92px; bottom: 132px; z-index: 6; width: 96px; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+.mg-veh { pointer-events: auto; flex: 1; min-height: 0; max-height: 74px; border-radius: 16px; border: 3px solid rgba(255,255,255,.9); background: rgba(255,255,255,.88);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; color: #46607a; font-weight: 900; font-size: clamp(10px, .92vw, 13px);
+  box-shadow: 0 3px 0 rgba(50,80,110,.2); padding: 2px; }
+.mg-veh .v-emoji { font-size: clamp(22px, 2vw, 28px); line-height: 1.05; }
+.mg-veh.sel { background: linear-gradient(180deg, #fff7c9, #ffe27a); border-color: #ffb400; color: #7a4a00; box-shadow: 0 0 0 3px rgba(255,180,0,.35), 0 3px 0 rgba(150,90,0,.3); }
+.mg-veh { position: relative; }
+.mg-veh .v-rec { position: absolute; top: 2px; right: 2px; font-size: 9px; padding: 0 4px; border-radius: 999px; background: #ff6b6b; color: #fff; line-height: 1.35; }
+
+.mg-complete { position: absolute; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: rgba(30,40,60,.32); opacity: 0; pointer-events: none; transition: opacity .25s; }
+.mg-complete.show { opacity: 1; pointer-events: auto; }
+.mg-complete-card { text-align: center; padding: clamp(18px, 2vw, 28px) clamp(28px, 3.6vw, 54px); border-radius: 34px; border: 5px solid #fff; max-width: min(720px, 88vw);
+  background: linear-gradient(180deg, #fffbe8, #ffe8b3); box-shadow: 0 12px 0 rgba(190,110,20,.35), 0 22px 48px rgba(0,0,0,.35); animation: mgPopIn .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes mgPopIn { 0% { transform: scale(.6) translateY(20px); opacity: 0; } 100% { transform: scale(1) translateY(0); opacity: 1; } }
+.mg-complete-emoji { font-size: clamp(28px, 3vw, 42px); letter-spacing: .08em; }
+.mg-complete-card h2 { margin: 2px 0 4px; font-size: clamp(24px, 2.6vw, 36px); font-weight: 900; color: #d2600a; }
+.mg-complete-card p { margin: 0 0 8px; font-size: clamp(15px, 1.4vw, 20px); font-weight: 800; color: #7a5a1a; }
+.mg-complete-star { display: inline-flex; align-items: center; gap: 6px; padding: 6px 20px; border-radius: 999px; background: #fff; border: 3px solid #ffd76a; color: #b56a00; font-weight: 900; font-size: clamp(17px, 1.6vw, 23px); margin-bottom: 12px; }
+.mg-complete-star.again { border-color: #b9c7d4; color: #5a7188; }
+.mg-complete-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.mg-complete-btns button { border: 3px solid #fff; border-radius: 999px; padding: 10px 20px; font-weight: 900; font-size: clamp(14px, 1.3vw, 18px); color: #fff; box-shadow: 0 5px 0 rgba(0,0,0,.22); }
+.mg-complete-btns button:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.22); }
+#mg-replay { background: linear-gradient(180deg, #7cc4f4, #3b8fd8); }
+#mg-next { background: linear-gradient(180deg, #8de8a0, #2ea85a); }
+#mg-hub-btn { background: linear-gradient(180deg, #ffc36b, #f08a1c); }
+@media (max-width: 900px) {
+  .mg-garage { width: 76px; left: 6px; }
+  .mg-actions { padding: 0 86px; gap: 8px; }
+  .mg-veh { font-size: 10px; }
+}
+@media (max-height: 700px) {
+  .mg-hub { padding: 8px 12px 6px; }
+  .mg-hub-intro { margin: 0 0 4px; }
+  .mg-mcard { padding: 4px 7px; }
+  .mg-mcard .m-emoji { width: 38px; height: 38px; font-size: 22px; }
+  .mg-gamehead .g-emoji { width: 36px; height: 36px; font-size: 22px; }
+}
+`;
+
+function ensureStyle() {
+  if (document.getElementById(STYLE_ID)) return;
+  const st = document.createElement('style');
+  st.id = STYLE_ID;
+  st.textContent = STYLE_TEXT;
+  document.head.appendChild(st);
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function cloneMeta(m) { return JSON.parse(JSON.stringify(m)); }
+
+export class MinigameHub {
+  constructor(opts) {
+    this.storage = opts.storage;
+    this.container = opts.container; // #app root (sibling of .adv-play)
+    this.playRoot = opts.playRoot;   // .adv-play (숨김용)
+    this.onOpenChange = typeof opts.onOpenChange === 'function' ? opts.onOpenChange : () => {};
+    ensureStyle();
+
+    const meta0 = this.storage.getMeta() || {};
+    this.state = normalizeMinigames(meta0.minigames);
+    this.images = {};
+    this.assetsReady = false;
+    this.isOpen = false;
+    this.screen = null;         // 'hub' | 'mission' | null
+    this.hubGame = null;        // 허브에서 강조할 게임
+    this.mission = null;
+    this.missionId = null;
+    this.currentVehicle = 'explorer';
+    this.buttons = [];
+    this._pendingButtons = null;
+    this.lastCaption = '';
+    this.lastCaptionAt = 0;
+    this.lastComplete = null;
+    this.completeTimer = null;
+    this.captionTimer = null;
+    this.progressTimer = null;
+    this.muted = false;
+    this._builtListeners = new Set();
+
+    this.root = document.createElement('div');
+    this.root.id = 'mg-root';
+    this.root.className = 'mg-root';
+    this.root.setAttribute('aria-hidden', 'true');
+    this.root.innerHTML = this._template();
+    this.container.appendChild(this.root);
+
+    this.hubEl = this.root.querySelector('#mg-hub');
+    this.missionEl = this.root.querySelector('#mg-mission');
+    this.canvas = this.root.querySelector('#mg-canvas');
+    this.gamesEl = this.root.querySelector('#mg-games');
+    this.totalStarsEl = this.root.querySelector('#mg-total-stars');
+    this.titleEl = this.root.querySelector('#mg-title');
+    this.progressFill = this.root.querySelector('#mg-progress-fill');
+    this.progressLabel = this.root.querySelector('#mg-progress-label');
+    this.missionStarEl = this.root.querySelector('#mg-mission-star');
+    this.captionEl = this.root.querySelector('#mg-caption');
+    this.actionsEl = this.root.querySelector('#mg-actions');
+    this.garageEl = this.root.querySelector('#mg-garage');
+    this.completeEl = this.root.querySelector('#mg-complete');
+    this.completeTitle = this.root.querySelector('#mg-complete-title');
+    this.completeMsg = this.root.querySelector('#mg-complete-msg');
+    this.completeStar = this.root.querySelector('#mg-complete-star');
+
+    this._bindStatic();
+    this._renderHub();
+  }
+
+  _template() {
+    return `
+      <div id="mg-hub" class="mg-hub">
+        <div class="mg-hub-head">
+          <button id="mg-close" class="mg-round-btn" type="button">⬅ 공룡섬으로</button>
+          <h1>🎮 공룡 미션 놀이터</h1>
+          <div class="mg-hub-stars">⭐ <b id="mg-total-stars">0</b> / ${MISSION_TOTAL}</div>
+        </div>
+        <div class="mg-hub-intro">미션을 골라서 눌러요! 다 하면 별을 받아요 ⭐ (몇 번이든 다시 놀 수 있어요!)</div>
+        <div class="mg-games" id="mg-games"></div>
+      </div>
+      <div id="mg-mission" class="mg-mission">
+        <canvas id="mg-canvas" aria-label="공룡 미니게임 화면"></canvas>
+        <div class="mg-top">
+          <button id="mg-back" class="mg-round-btn" type="button">⬅ 미션 허브</button>
+          <div class="mg-titlewrap">
+            <div id="mg-title" class="mg-title"></div>
+            <div class="mg-progress-row">
+              <div class="mg-progress-track"><div id="mg-progress-fill" class="mg-progress-fill"></div></div>
+              <span id="mg-progress-label" class="mg-progress-label">0%</span>
+            </div>
+          </div>
+          <div class="mg-top-right">
+            <div id="mg-mission-star" class="mg-star-chip">⭐ <b>0</b></div>
+            <button id="mg-retry" class="mg-round-btn" type="button">🔄 다시 하기</button>
+          </div>
+        </div>
+        <div id="mg-caption" class="mg-caption" role="status" aria-live="polite"></div>
+        <div id="mg-garage" class="mg-garage" aria-label="차량 6종 차고"></div>
+        <div id="mg-actions" class="mg-actions" aria-label="미션 조작 버튼"></div>
+        <div id="mg-complete" class="mg-complete" aria-hidden="true">
+          <div class="mg-complete-card" role="dialog" aria-label="미션 완료 축하">
+            <div class="mg-complete-emoji">🎉⭐🎉</div>
+            <h2 id="mg-complete-title">미션 성공!</h2>
+            <p id="mg-complete-msg"></p>
+            <div id="mg-complete-star" class="mg-complete-star">⭐ +1</div>
+            <div class="mg-complete-btns">
+              <button id="mg-replay" type="button">🔄 다시 하기</button>
+              <button id="mg-next" type="button">➡ 다음 미션</button>
+              <button id="mg-hub-btn" type="button">🎮 미션 허브</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  _bindStatic() {
+    this.root.querySelector('#mg-close').addEventListener('click', () => { sfx('tap'); this.close(); });
+    this.root.querySelector('#mg-back').addEventListener('click', () => { sfx('tap'); this.openHub(this.hubGame); });
+    this.root.querySelector('#mg-retry').addEventListener('click', () => { sfx('tap'); this.retryMission(); });
+    this.root.querySelector('#mg-replay').addEventListener('click', () => { sfx('tap'); this.hideComplete(); this.retryMission(); });
+    this.root.querySelector('#mg-next').addEventListener('click', () => {
+      sfx('tap');
+      const idx = MISSION_DEFS.findIndex((m) => m.id === this.missionId);
+      const next = MISSION_DEFS[(idx + 1) % MISSION_DEFS.length];
+      this.hideComplete();
+      this.openMission(next.id);
+    });
+    this.root.querySelector('#mg-hub-btn').addEventListener('click', () => {
+      sfx('tap');
+      this.hideComplete();
+      this.openHub(this.hubGame);
+    });
+    // 이벤트 위임: 미션 카드·차고·액션 버튼
+    this.gamesEl.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-mission]');
+      if (!card) return;
+      unlockMinigameAudio();
+      sfx('tap');
+      this.openMission(card.getAttribute('data-mission'));
+    });
+    this.garageEl.addEventListener('click', (e) => {
+      const v = e.target.closest('[data-veh]');
+      if (!v) return;
+      unlockMinigameAudio();
+      this.chooseVehicle(v.getAttribute('data-veh'));
+    });
+    this.actionsEl.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      unlockMinigameAudio();
+      const act = b.getAttribute('data-act');
+      this.triggerAction(act);
+    });
+    this.actionsEl.addEventListener('pointerdown', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) b.classList.add('pressed');
+    });
+    const unpress = () => { this.actionsEl.querySelectorAll('.mg-act.pressed').forEach((el) => el.classList.remove('pressed')); };
+    window.addEventListener('pointerup', unpress);
+    window.addEventListener('pointercancel', unpress);
+  }
+
+  // ---------- 열기/닫기 ----------
+  async open(gameId = null) {
+    // 열 때마다 최신 저장소를 다시 읽어 다른 데이터 변경과 어긋나지 않게 함
+    try { await this.storage.reloadMeta(); } catch (_) { /* noop */ }
+    this.state = normalizeMinigames((this.storage.getMeta() || {}).minigames);
+    this.loaded = await loadMinigameAssets();
+    this.images = this.loaded.images || {};
+    this.assetsReady = true;
+    this.isOpen = true;
+    this.root.classList.add('open');
+    this.root.setAttribute('aria-hidden', 'false');
+    this.hubGame = gameId;
+    this.onOpenChange(true);
+    this.openHub(gameId);
+  }
+
+  close() {
+    this._disposeMission();
+    this.hideComplete();
+    this.isOpen = false;
+    this.screen = null;
+    this.root.classList.remove('open');
+    this.root.setAttribute('aria-hidden', 'true');
+    stopVoice();
+    this.onOpenChange(false);
+  }
+
+  openHub(gameId = null) {
+    this._disposeMission();
+    this.hideComplete();
+    this.screen = 'hub';
+    this.hubGame = gameId;
+    this.hubEl.style.display = '';
+    this.missionEl.classList.remove('open');
+    this.missionEl.style.display = 'none';
+    this._renderHub();
+    if (gameId) {
+      const col = this.gamesEl.querySelector(`[data-game="${gameId}"]`);
+      if (col) col.classList.add('col-active');
+    }
+  }
+
+  _renderHub() {
+    const ms = this.state;
+    this.totalStarsEl.textContent = String(starTotal(ms));
+    this.gamesEl.innerHTML = GAME_DEFS.map((g) => {
+      const list = missionsOfGame(g.id);
+      const done = list.filter((m) => ms.stars[m.id]).length;
+      const cards = list.map((m) => {
+        const isDone = !!ms.stars[m.id];
+        const v = vehicleDef(m.vehicle);
+        const plays = ms.plays[m.id] || 0;
+        const sub = plays > 0 ? `추천 ${v.emoji} ${v.name} · ${plays}번 놀이` : `추천 ${v.emoji} ${v.name}`;
+        return `<button class="mg-mcard${isDone ? ' done' : ''}" type="button" data-mission="${m.id}" data-game="${g.id}" style="--c:${g.color};--soft:${g.soft}">
+          <span class="m-emoji" aria-hidden="true">${m.emoji}</span>
+          <span class="m-body">
+            <span class="m-id">${m.id} · ${esc(m.scenes)}</span>
+            <span class="m-title">${esc(m.short)}</span>
+            <span class="m-veh">${esc(sub)}</span>
+          </span>
+          <span class="m-mark"><span class="m-star">⭐</span><span class="m-check">✅</span></span>
+        </button>`;
+      }).join('');
+      return `<div class="mg-gamecol" data-game="${g.id}" style="--c:${g.color};--soft:${g.soft}">
+        <div class="mg-gamehead">
+          <span class="g-emoji" aria-hidden="true">${g.emoji}</span>
+          <span class="g-body"><h2>${esc(g.title)}</h2><small>${esc(g.desc)}</small></span>
+          <span class="g-prog">⭐ ${done}/${list.length}</span>
+        </div>
+        <div class="mg-mlist">${cards}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // ---------- 차량 ----------
+  getVehicle() { return vehicleDef(this.currentVehicle); }
+  chooseVehicle(id) {
+    if (!VEHICLES.some((v) => v.id === id)) return;
+    this.currentVehicle = id;
+    this.state.lastVehicle = id;
+    this._save();
+    this._renderGarage();
+    sfx('pop');
+    if (this.mission && this.mission.onVehicleChange) this.mission.onVehicleChange(vehicleDef(id));
+    this.setCaption(`${vehicleDef(id).emoji} ${vehicleDef(id).name}로 바꿨어요!`, 1600);
+  }
+  _renderGarage() {
+    const def = this.missionId ? missionDef(this.missionId) : null;
+    const rec = def ? def.vehicle : null;
+    this.garageEl.innerHTML = VEHICLES.map((v) => {
+      const sel = v.id === this.currentVehicle;
+      return `<button class="mg-veh${sel ? ' sel' : ''}" type="button" data-veh="${v.id}" aria-pressed="${sel}" title="${esc(v.name)} — ${esc(v.special.label)}">
+        ${v.id === rec ? '<span class="v-rec">추천</span>' : ''}
+        <span class="v-emoji" aria-hidden="true">${v.emoji}</span><span>${esc(v.name)}</span>
+      </button>`;
+    }).join('');
+  }
+
+  // ---------- 미션 ----------
+  openMission(id) {
+    const def = missionDef(id);
+    if (!def) return;
+    this._disposeMission();
+    this.hideComplete();
+    this.screen = 'mission';
+    this.hubEl.style.display = 'none';
+    this.missionEl.style.display = 'block';
+    this.missionEl.classList.add('open');
+    this.missionId = id;
+    this.currentVehicle = def.vehicle; // 추천 차량 자동 선택
+    this._pendingButtons = null;
+    this.buttons = [];
+    this.actionsEl.innerHTML = '';
+    this.titleEl.textContent = `${def.emoji} ${def.id} ${def.short}`;
+    this.lastComplete = null;
+    this.progressFill.style.width = '0%';
+    this.progressLabel.textContent = '0%';
+    this.missionStarEl.classList.toggle('on', !!this.state.stars[id]);
+    this.missionStarEl.innerHTML = this.state.stars[id] ? '⭐ <b>1</b>' : '⭐ <b>0</b>';
+    this._renderGarage();
+    this.setCaption(def.goal, 3200);
+
+    const Cls = MISSION_CLASSES[id];
+    const canvas = this.canvas;
+    try {
+      this.mission = new Cls({ id, canvas, images: this.images, hub: this });
+      this._renderGarage();
+      if (this._pendingButtons) { this.setButtons(this._pendingButtons); this._pendingButtons = null; }
+    } catch (err) {
+      console.error('[minigames] 미션을 시작하지 못했어요', id, err);
+      this.setCaption('미션을 준비하지 못했어요. 다시 열어 볼게요!', 2400);
+    }
+    if (this.progressTimer) clearInterval(this.progressTimer);
+    this.progressTimer = setInterval(() => this._pollProgress(), 100);
+    this._pollProgress();
+  }
+
+  retryMission() {
+    if (!this.mission) return;
+    this.hideComplete();
+    this.mission.restart();
+    this.missionStarEl.classList.toggle('on', !!this.state.stars[this.missionId]);
+    this.missionStarEl.innerHTML = this.state.stars[this.missionId] ? '⭐ <b>1</b>' : '⭐ <b>0</b>';
+    this.setCaption(missionDef(this.missionId).goal, 2600);
+    if (this.mission.onVehicleChange) this.mission.onVehicleChange(this.getVehicle());
+  }
+
+  _disposeMission() {
+    if (this.progressTimer) { clearInterval(this.progressTimer); this.progressTimer = null; }
+    if (this.mission) {
+      try { this.mission.dispose(); } catch (_) { /* noop */ }
+      this.mission = null;
+    }
+    this.missionId = null;
+    this._pendingButtons = null;
+    this.buttons = [];
+    this.actionsEl.innerHTML = '';
+  }
+
+  _pollProgress() {
+    if (!this.mission) return;
+    let p = 0;
+    try { p = Number(this.mission.getProgress()) || 0; } catch (_) { p = 0; }
+    p = Math.max(0, Math.min(1, p));
+    const pct = Math.round(p * 100);
+    this.progressFill.style.width = pct + '%';
+    const lbl = this.mission.getProgressLabel ? this.mission.getProgressLabel() : `${pct}%`;
+    this.progressLabel.textContent = lbl || `${pct}%`;
+  }
+
+  // ---------- 버튼 ----------
+  setButtons(buttons) {
+    this.buttons = buttons || [];
+    if (!this.mission) { this._pendingButtons = this.buttons; return; }
+    this.actionsEl.innerHTML = this.buttons.map((b) => {
+      const cls = `mg-act t-${b.tone || 'blue'}${b.big ? ' big' : ''}${b.disabled ? ' off' : ''}`;
+      return `<button class="${cls}" type="button" data-act="${esc(b.act)}">
+        <span class="a-emoji" aria-hidden="true">${b.emoji || '▶'}</span><span class="a-label">${esc(b.label)}</span>
+      </button>`;
+    }).join('');
+  }
+
+  triggerAction(act) {
+    if (!this.mission) return;
+    if (act === 'special') { this.mission.doSpecial(); return; }
+    try {
+      // 핵심 버튼 중 차량 특수 작동(special_*)은 onSpecial 이 먼저 처리
+      if (act.startsWith('special_') && typeof this.mission.onSpecial === 'function' && this.mission.onSpecial(act)) return;
+      this.mission.onAction(act);
+    } catch (err) { console.error('[minigames] 버튼 처리 오류', act, err); }
+  }
+
+  // ---------- 자막/음성 ----------
+  setCaption(text, ms = 2600) {
+    this.lastCaption = text || '';
+    this.lastCaptionAt = Date.now();
+    this.captionEl.textContent = this.lastCaption;
+    this.captionEl.classList.add('show');
+    if (this.captionTimer) clearTimeout(this.captionTimer);
+    if (ms > 0) this.captionTimer = setTimeout(() => { this.captionEl.classList.remove('show'); }, ms);
+  }
+  say(text, opts = {}) {
+    const res = sayVoice(text, opts);
+    if (text) this.setCaption(text, opts.ms || 2800);
+    if (opts.sfx) sfx(opts.sfx);
+    return res;
+  }
+
+  // ---------- 저장 ----------
+  _save() {
+    this.state.updatedAt = Date.now();
+    const snapshot = cloneMeta(this.state);
+    const p = this.storage.updateMeta({ minigames: snapshot });
+    if (p && p.catch) p.catch((err) => console.warn('[minigames] 저장 실패', err && err.message));
+    return p;
+  }
+  saveState() { return this._save(); }
+  // 공룡섬 영구 구조물(집·다리) 완성 표시
+  setBuilt(key, value = true) {
+    if (!this.state.built || !(key in this.state.built)) return;
+    this.state.built[key] = !!value;
+    this._save();
+    this._notifyBuilt();
+  }
+  // 공룡섬 꾸미기(decor[]) 저장 + 알림
+  setDecor(list) {
+    this.state.decor = normalizeMinigames({ decor: list }).decor;
+    this._save();
+    this._notifyBuilt();
+  }
+  // 영구 반영(건설·꾸미기) 변경 알림 → 공룡섬 화면이 엔진 새로고침
+  _notifyBuilt() {
+    for (const fn of this._builtListeners) { try { fn(cloneMeta(this.state)); } catch (_) { /* noop */ } }
+  }
+  onBuiltChange(fn) { this._builtListeners.add(fn); return () => this._builtListeners.delete(fn); }
+
+  // ---------- 완료 ----------
+  missionComplete(mission, message, opts = {}) {
+    const id = mission.id;
+    const wasStar = !!this.state.stars[id];
+    const first = !wasStar;
+    if (first) this.state.stars[id] = 1;
+    this.state.plays[id] = (this.state.plays[id] || 0) + 1;
+    const prev = this.state.completed[id];
+    this.state.completed[id] = { at: Date.now(), count: (prev && prev.count ? prev.count : 0) + 1 };
+    if (Array.isArray(opts.encyclopedia)) {
+      for (const d of opts.encyclopedia) if (DINO_INFO[d] && !this.state.encyclopedia.includes(d)) this.state.encyclopedia.push(d);
+    }
+    this._save();
+    if (opts.built || opts.decor) this._notifyBuilt();
+    this.lastComplete = {
+      id, first, starAwarded: first ? 1 : 0, totalStars: starTotal(this.state), message: message || '', at: Date.now(),
+      validated: { stars: Object.keys(this.state.stars), built: cloneMeta(this.state.built), decor: cloneMeta(this.state.decor), encyclopedia: this.state.encyclopedia.slice() },
+    };
+    sfx('tada');
+    playCelebrateMp3();
+    this.say(message || '우와! 해냈어요!', { force: true, ms: 3200 });
+    this.missionStarEl.classList.add('on');
+    this.missionStarEl.innerHTML = '⭐ <b>1</b>';
+    if (this.completeTimer) clearTimeout(this.completeTimer);
+    this.completeTimer = setTimeout(() => {
+      if (this.missionId !== id) return;
+      this.showComplete(id, first, message);
+    }, 700);
+  }
+
+  showComplete(id, first, message) {
+    const def = missionDef(id);
+    this.completeTitle.textContent = `${def.emoji} 미션 성공!`;
+    this.completeMsg.textContent = message || '정말 멋지게 해냈어요!';
+    if (first) {
+      this.completeStar.className = 'mg-complete-star';
+      this.completeStar.textContent = '⭐ +1 새 별을 받았어요!';
+    } else {
+      this.completeStar.className = 'mg-complete-star again';
+      this.completeStar.textContent = '⭐ 이미 받은 별이에요 (별 증가 0)';
+    }
+    this.completeEl.classList.add('show');
+    this.completeEl.setAttribute('aria-hidden', 'false');
+  }
+  hideComplete() {
+    if (this.completeTimer) { clearTimeout(this.completeTimer); this.completeTimer = null; }
+    this.completeEl.classList.remove('show');
+    this.completeEl.setAttribute('aria-hidden', 'true');
+  }
+
+  // ---------- 상태(테스트/디버그) ----------
+  getState() {
+    let ms = null;
+    if (this.mission) {
+      try { ms = this.mission.getState(); } catch (err) { ms = { error: String(err) }; }
+    }
+    return {
+      open: this.isOpen,
+      screen: this.screen,
+      assetsReady: this.assetsReady,
+      assetCount: this.loaded ? this.loaded.count : 0,
+      hubGame: this.hubGame,
+      totalStars: starTotal(this.state),
+      missionId: this.missionId,
+      vehicle: this.currentVehicle,
+      buttons: this.buttons.map((b) => ({ act: b.act, label: b.label })),
+      caption: this.lastCaption,
+      completeShown: this.completeEl.classList.contains('show'),
+      lastComplete: this.lastComplete,
+      meta: cloneMeta(this.state),
+      mission: ms,
+    };
+  }
+  // 디자인 좌표 → 클라이언트 좌표 (테스트에서 실제 터치/드래그 좌표 계산용)
+  designPoint(dx, dy) {
+    if (this.mission && this.mission.designToClient) return this.mission.designToClient(dx, dy);
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: rect.left + dx * (rect.width / 1280), y: rect.top + dy * (rect.height / 800), scale: rect.width / 1280 };
+  }
+
+  destroy() {
+    this._disposeMission();
+    this.hideComplete();
+    if (this.captionTimer) clearTimeout(this.captionTimer);
+    stopVoice();
+    try { this.root.remove(); } catch (_) { /* noop */ }
+  }
+}
+
+export { setMinigameMuted, isMinigameMuted };
