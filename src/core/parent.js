@@ -98,6 +98,11 @@ export async function openParentMenu(ctx) {
         </div>
         <p class="pm-hint">인터넷에 연결돼 있을 때 새 버전이 있으면 바로 받아 새로고침해요. 시안이의 색칠 그림·별·도감은 그대로 남아 있어요.</p>
       </section>
+      <section class="pm-section pm-legacy">
+        <h3>보관용 화면</h3>
+        <button class="pm-legacy-btn" id="pm-legacy-3d" type="button">🦕 이전 3D 공룡섬 열기</button>
+        <p class="pm-hint">v3.0.1 시절 3D 공룡섬(구버전)이에요. 평소에는 위의 GAME 02 카드로 최신 2.5D 공룡섬을 열어요.</p>
+      </section>
       <div class="pm-msg" id="pm-msg" role="status"></div>
     </div>`;
   root.appendChild(wrap);
@@ -130,6 +135,16 @@ export async function openParentMenu(ctx) {
   wrap.addEventListener('click', (e) => {
     if (e.target === wrap) close();
   });
+
+  // ---- 보관용 화면: 구버전 v3 3D 공룡섬(#/adventure) 보조 링크 ----
+  const legacyBtn = $('#pm-legacy-3d');
+  if (legacyBtn) {
+    legacyBtn.addEventListener('click', () => {
+      playTick();
+      close();
+      ctx.navigate('#/adventure');
+    });
+  }
 
   // ---- 내보내기 ----
   $('#pm-export').addEventListener('click', async () => {

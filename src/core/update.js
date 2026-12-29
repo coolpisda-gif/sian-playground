@@ -1,16 +1,25 @@
 // 앱 버전 · 새 버전 업데이트 확인 (서비스워커 갱신)
 // - 온라인이면 sw.js를 다시 받아 새 워커가 있으면 즉시 활성화(skipWaiting) 후 새로고침
+// - 새 워커가 이미 뒤에서 활성화되어 버렸거나(installing/waiting 없음) 캐시·원격 sw.js·캐시 속 코드 버전이
+//   지금 페이지와 다르면에도 한 번에 확실히 새로고침 (v5.0.1)
 // - 이미 최신이면 "이미 최신 버전이에요!" 안내
 // - 오프라인이면 "인터넷에 연결되면 업데이트할 수 있어요" 안내
 // 색칠 그림·별·도감은 IndexedDB에 있으므로 업데이트(새로고침)로 지워지지 않습니다.
 
-export const APP_VERSION = '5.0.0';
+export const APP_VERSION = '5.0.1';
 export const APP_VERSION_LABEL = 'v' + APP_VERSION;
 
 const UPDATED_FLAG = 'sian:just-updated';
+const SW_CACHE_PREFIX = 'sian-playground-';
 
 let swRegistration = null;
 let updating = false;
+
+// 페이지가 로드된 시점의 활성 캐시(서비스워커) 버전.
+// 페이지를 띄운 뒤 다른 탭/브라우저의 백그라운드 갱신으로 새 워커가 먼저 활성화되면
+// 이 값과 현재 활성 캐시 버전이 달라지는 것으로 "화면이 옛 코드"임을 알아챌 수 있습니다.
+let pageLoadedSwVersion = null;
+let pageLoadedSwVersionCaptured = false;
 
 export function setServiceWorkerRegistration(reg) {
   if (reg) swRegistration = reg;
@@ -44,11 +53,74 @@ export async function getSwVersion() {
   try {
     if (typeof caches === 'undefined') return null;
     const keys = await caches.keys();
-    const name = keys.find((k) => k.startsWith('sian-playground-'));
-    return name ? name.slice('sian-playground-'.length) : null;
+    const name = keys.find((k) => k.startsWith(SW_CACHE_PREFIX));
+    return name ? name.slice(SW_CACHE_PREFIX.length) : null;
   } catch (_) {
     return null;
   }
+}
+
+// 모듈이 로드(=페이지가 맨 처음 실행)되는 즉시 한 번 기록해 둡니다.
+function capturePageLoadedSwVersion() {
+  if (pageLoadedSwVersionCaptured) return;
+  pageLoadedSwVersionCaptured = true;
+  getSwVersion().then((v) => { pageLoadedSwVersion = v; }).catch(() => { /* noop */ });
+}
+if (typeof window !== 'undefined') capturePageLoadedSwVersion();
+
+function parseSwVersion(text) {
+  const m = /const\s+VERSION\s*=\s*['"]([^'"]+)['"]/.exec(text || '');
+  return m ? m[1] : null;
+}
+
+// 서버의 최신 sw.js 파일에서 VERSION 문자열을 직접 읽습니다.(HTTP 캐시 우회)
+async function fetchRemoteSwVersion() {
+  try {
+    if (typeof fetch !== 'function') return null;
+    const res = await fetch('./sw.js', { cache: 'no-store' });
+    if (!res || !res.ok) return null;
+    return parseSwVersion(await res.text());
+  } catch (_) {
+    return null;
+  }
+}
+
+// 지금 활성 캐시에 들어 있는 src/core/update.js 의 APP_VERSION (새 코드가 캐시에 이미 들어왔는지)
+async function getCachedAppVersion() {
+  try {
+    if (typeof caches === 'undefined' || typeof location === 'undefined') return null;
+    const keys = await caches.keys();
+    const name = keys.find((k) => k.startsWith(SW_CACHE_PREFIX));
+    if (!name) return null;
+    const cache = await caches.open(name);
+    const url = new URL('./src/core/update.js', location.href.split('#')[0]).href;
+    const res = await cache.match(url, { ignoreSearch: true });
+    if (!res) return null;
+    const m = /APP_VERSION\s*=\s*['"]([^'"]+)['"]/.exec(await res.text());
+    return m ? m[1] : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// 새 워커가 installing/waiting 없이 이미 활성화되어 버린 경우(자동 skipWaiting),
+// 또는 지금 페이지가 옛 캐시/옛 코드를 들고 있는지 확인합니다.
+// 다르면 { active, remote, cachedApp, reasons } 를, 최신이면 null 을 돌려줍니다.
+async function detectStalePage() {
+  const active = await getSwVersion();
+  const remote = await fetchRemoteSwVersion();
+  const cachedApp = await getCachedAppVersion();
+  const reasons = [];
+  if (pageLoadedSwVersion && active && pageLoadedSwVersion !== active) {
+    reasons.push('page-sw:' + pageLoadedSwVersion + '->' + active);
+  }
+  if (remote && active && remote !== active) {
+    reasons.push('remote-sw:' + active + '->' + remote);
+  }
+  if (cachedApp && cachedApp !== APP_VERSION) {
+    reasons.push('page-app:' + APP_VERSION + '->' + cachedApp);
+  }
+  return reasons.length ? { active, remote, cachedApp, reasons } : null;
 }
 
 // 새 버전이 있으면 즉시 활성화하고 새로고침합니다.
@@ -80,12 +152,8 @@ export async function checkForUpdate({ reload = true } = {}) {
       await new Promise((r) => setTimeout(r, 350));
       worker = reg.installing || reg.waiting;
     }
-    if (!worker && !controllerChanged) {
-      navigator.serviceWorker.removeEventListener('controllerchange', onCtrl);
-      return { status: 'latest', version: APP_VERSION, swVersion: await getSwVersion() };
-    }
 
-    if (worker) {
+    if (worker && !controllerChanged) {
       const askSkip = (w) => { try { w.postMessage({ type: 'SKIP_WAITING' }); } catch (_) { /* noop */ } };
       if (worker.state === 'installed' || worker.state === 'waiting') askSkip(worker);
       try {
@@ -106,6 +174,16 @@ export async function checkForUpdate({ reload = true } = {}) {
     }
 
     navigator.serviceWorker.removeEventListener('controllerchange', onCtrl);
+
+    // v5.0.1: installing/waiting 워커 없이도(이미 skipWaiting 으로 뒤에서 활성화된 경우 등)
+    // 지금 페이지가 옛 코드·옛 캐시를 들고 있으면 한 번 더 확실히 새로고침합니다.
+    if (!controllerChanged) {
+      const stale = await detectStalePage();
+      if (!stale) {
+        return { status: 'latest', version: APP_VERSION, swVersion: await getSwVersion() };
+      }
+    }
+
     if (reload) {
       try { sessionStorage.setItem(UPDATED_FLAG, APP_VERSION); } catch (_) { /* noop */ }
       location.reload();

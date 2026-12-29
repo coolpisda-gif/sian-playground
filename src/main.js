@@ -155,7 +155,9 @@ async function boot() {
   // 업데이트 버튼으로 새로고침된 직후라면 한 번만 안내
   const justUpdated = consumeUpdatedFlag();
   if (justUpdated) {
-    toast(`새 버전으로 업데이트했어요! (v${justUpdated})`, 2600);
+    // 옛 페이지(v5.0.0 등)에서 새로고침된 경우에도 지금 실행 중인 새 버전 라벨로 안내
+    const label = justUpdated === APP_VERSION ? `v${justUpdated}` : APP_VERSION_LABEL;
+    toast(`새 버전으로 업데이트했어요! (${label})`, 2600);
   }
 }
 

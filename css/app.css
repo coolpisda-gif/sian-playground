@@ -791,6 +791,19 @@ img { -webkit-user-drag: none; }
 .pm-section h3 { margin: 0 0 8px; font-size: 18px; color: #5a3a1e; }
 .pm-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .pm-hint { font-size: 14px; color: #8a7a66; margin: 8px 0 0; line-height: 1.45; font-weight: 600; }
+.pm-legacy { padding-top: 10px; border-top: 1px dashed #e2d2b8; }
+.pm-legacy-btn {
+  border: 1.5px solid #e2d2b8;
+  background: #faf3e6;
+  color: #8a7a66;
+  border-radius: 12px;
+  padding: 7px 14px;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pm-legacy-btn:hover { color: #7a5a3a; border-color: #d8c3a0; }
+.pm-legacy-btn:active { transform: translateY(1px); }
 .seg { display: inline-flex; background: #f6ecdc; border-radius: 16px; padding: 4px; gap: 4px; }
 .seg-btn {
   border: none;
