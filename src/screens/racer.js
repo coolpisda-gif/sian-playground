@@ -4,6 +4,7 @@ import { parentButtonHTML, bindParentButton } from '../core/parent.js';
 import { playTick } from '../core/audio.js';
 import { CARS, COURSES, getCar, getCourse } from '../games/racer/data.js';
 import { RacerEngine } from '../games/racer/engine.js';
+import { openIllust } from '../games/racer/illustMount.js'; // v7.0: 동화풍 9방향 일러스트 렌더 layer
 import { STAR_COUNT } from '../games/racer/track.js';
 
 const MUTE_KEY = 'sian:racer-muted';
@@ -17,6 +18,7 @@ export async function mountRacer(root, ctx) {
   let selectedCourse = COURSES.some((c) => c.id === savedRacer.lastCourse) ? savedRacer.lastCourse : 'park';
   let phase = 'select';
   let engine = null;
+  let illust = null; // v7.0: 2D 일러스트 레이어(엔진 로직 그대로)
   let hudTimer = null;
   let muted = false;
   try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (_) { /* noop */ }
@@ -148,6 +150,7 @@ export async function mountRacer(root, ctx) {
     }
     if (blurHandler) { window.removeEventListener('blur', blurHandler); blurHandler = null; }
     if (visHandler) { document.removeEventListener('visibilitychange', visHandler); visHandler = null; }
+    if (illust) { try { illust.dispose(); } catch (_) { /* noop */ } illust = null; }
     if (engine) {
       const old = engine;
       engine = null;
@@ -167,6 +170,7 @@ export async function mountRacer(root, ctx) {
       <div class="racer-play" id="racer-play">
         <div class="racer-stage" id="racer-stage">
           <canvas id="racer-canvas" class="racer-canvas" aria-label="3D 자동차 놀이"></canvas>
+          <canvas id="racer-illus" class="racer-illus" aria-hidden="true" data-car="${selectedCar}" data-course="${selectedCourse}"></canvas>
           <div class="rh-top">
             <button class="rh-chip rh-quit" id="racer-quit" type="button">← 그만하기</button>
             <div class="rh-progress" id="rh-progress" role="progressbar" aria-label="주행 진행률" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -337,6 +341,8 @@ export async function mountRacer(root, ctx) {
       later(() => { if (phase === 'play') { disposeEngine(); renderSelect(); } }, 300);
       return;
     }
+
+    illust = openIllust(root, engine, selectedCar, selectedCourse); // v7.0 일러스트 레이어(파노라마·2.5D 도로·9방향 차량)
 
     // ---- HUD 갱신 (진행률 바 · 별) ----
     hudTimer = setInterval(() => {
@@ -617,6 +623,7 @@ export async function mountRacer(root, ctx) {
 
   return {
     get racer() { return engine; },
+    get illust() { return illust; }, // v7.0 일러스트 레이어 상태(테스트/디버그)
     get phase() { return phase; },
     destroy() {
       disposeEngine();

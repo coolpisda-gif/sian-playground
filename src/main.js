@@ -19,7 +19,8 @@ import { mountGallery } from './screens/gallery.js';
 import { mountRacer } from './screens/racer.js';
 import { mountAdventure } from './screens/adventure.js';
 import { mountAdventureV4 } from './screens/adventure-v4.js'; // v4 2.5D 리뉴얼 테스트 경로(#/adventure-v4-25d) 전용
-import { mountAdventureV6 } from './screens/adventure-v6.js'; // v6 새 공룡섬 자연지형 맵 테스트 경로(#/adventure-v6-island) 전용
+import { mountAdventureV6 } from './screens/adventure-v6.js'; // v6.4 낮은 시점 공룡섬 — 롤백 보존 라우트(#/adventure-v6-legacy)
+import { mountAdventureV7 } from './screens/adventure-v7.js'; // v7.0 탐험 최종안(지도 첫화면·공룡 드래그·대표 미션 6) — #/adventure-v6-island
 
 function parseRoute() {
   const raw = (location.hash || '#/home').replace(/^#\/?/, '');
@@ -203,7 +204,8 @@ async function boot() {
       else if (route.name === 'racer') mounted = await mountRacer(root, ctx);
       else if (route.name === 'adventure') mounted = await mountAdventure(root, ctx);
       else if (route.name === 'adventure-v4-25d') mounted = await mountAdventureV4(root, ctx); // v4 별도 테스트 경로
-      else if (route.name === 'adventure-v6-island') mounted = await mountAdventureV6(root, ctx); // v6 별도 테스트 경로(새 공룡섬 맵)
+      else if (route.name === 'adventure-v6-island') mounted = await mountAdventureV7(root, ctx); // v7.0 공룡섬 탐험(지도 첫화면 → 구역 · 홈 GAME 02 카드)
+      else if (route.name === 'adventure-v6-legacy') mounted = await mountAdventureV6(root, ctx); // v6.4 롤백 보존(같은 화면 그대로)
       else {
         location.hash = '#/home';
         return;
