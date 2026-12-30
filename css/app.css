@@ -1095,6 +1095,7 @@ img { -webkit-user-drag: none; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------- v5.1.1: 세로 모드 회전 안내 (큰 그림 + 2~4글자) ---------- */
+/* v6.2: 공룡섬 톤 배경 + 섬 일러스트 + 반복 회전 태블릿 + 듣기 버튼 */
 .rotate-overlay {
   position: fixed;
   inset: 0;
@@ -1102,28 +1103,82 @@ img { -webkit-user-drag: none; }
   display: none;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at 28% 18%, #fff9e9 0%, #ffecbf 55%, #ffd99b 100%);
-  padding: calc(24px + env(safe-area-inset-top, 0px)) 24px calc(24px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  background: linear-gradient(180deg, #cdeeff 0%, #e6f7ff 38%, #fff3cf 70%, #ffe2ae 100%);
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 20px calc(24px + env(safe-area-inset-bottom, 0px));
   text-align: center;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+.rotate-overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 80% 14%, rgba(255, 226, 122, .55), transparent 40%),
+    radial-gradient(circle at 10% 86%, rgba(143, 216, 168, .48), transparent 46%),
+    radial-gradient(circle at 88% 88%, rgba(120, 200, 240, .35), transparent 44%);
 }
 /* CSS 로 먼저 즉시 띄우고(JS 로딩 전), JS 가 가로 모드 확인하는 즉시 is-hidden 으로 내림 */
 @media (orientation: portrait) {
   .rotate-overlay { display: flex; }
 }
 .rotate-overlay.is-hidden { display: none !important; }
-.rotate-inner { display: flex; flex-direction: column; align-items: center; gap: clamp(16px, 4.6vh, 38px); }
-.rotate-icon { width: clamp(150px, 34vh, 250px); height: clamp(150px, 34vh, 250px); }
-.rotate-icon svg { width: 100%; height: 100%; display: block; transform-origin: 50% 50%; animation: rotateWiggle 2.4s ease-in-out infinite; }
-.rotate-word { font-size: clamp(36px, 9.4vh, 68px); font-weight: 900; color: #e07a00; letter-spacing: -1.5px; text-shadow: 0 4px 0 #fff8e4, 0 6px 0 rgba(190, 120, 20, .22); line-height: 1; }
-@keyframes rotateWiggle {
-  0%, 100% { transform: rotate(-9deg); }
-  50% { transform: rotate(9deg); }
+.rotate-inner { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 2.4vh, 26px); }
+.rotate-scene {
+  position: relative; width: min(92vw, 620px); aspect-ratio: 480 / 300;
+  border-radius: 36px; overflow: hidden;
+  box-shadow: 0 14px 0 rgba(120, 90, 40, .16), 0 20px 40px rgba(40, 90, 120, .22);
+}
+.rotate-island-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rotate-island-svg .rot-wave-a { animation: rotWave 3.2s linear infinite; }
+.rotate-island-svg .rot-wave-b { animation: rotWave 4.4s linear infinite reverse; }
+.rotate-island-svg .rot-cloud-a { animation: rotCloud 9s ease-in-out infinite alternate; }
+.rotate-island-svg .rot-cloud-b { animation: rotCloud 12s ease-in-out infinite alternate-reverse; }
+.rotate-icon { position: absolute; left: 50%; top: 46%; width: 43%; aspect-ratio: 1 / 1; transform: translate(-50%, -50%); }
+.rotate-icon svg {
+  width: 100%; height: 100%; display: block; transform-origin: 50% 50%;
+  animation: rotateTablet 3.4s ease-in-out infinite;
+  filter: drop-shadow(0 8px 10px rgba(60, 40, 20, .25));
+}
+.rotate-word {
+  font-size: clamp(40px, 10vh, 76px); font-weight: 900; color: #e07a00; letter-spacing: -1.5px;
+  text-shadow: 0 4px 0 #fff8e4, 0 6px 0 rgba(190, 120, 20, .22); line-height: 1;
+}
+.rotate-listen {
+  pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: clamp(52px, 8vh, 68px); padding: 0 clamp(22px, 5vw, 36px); border-radius: 999px;
+  border: 4px solid #fff; background: linear-gradient(180deg, #ffd76a, #ff9a2e); color: #6a3a00;
+  font-family: inherit; font-weight: 900; font-size: clamp(20px, 3.4vh, 28px);
+  box-shadow: 0 6px 0 rgba(170, 100, 10, .45), 0 8px 20px rgba(0, 0, 0, .18); cursor: pointer;
+}
+.rotate-listen::before { content: '🔊'; font-size: 1.05em; line-height: 1; }
+.rotate-listen::after { content: '듣기'; }
+.rotate-listen:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(170, 100, 10, .45); }
+.rotate-listen.speaking { animation: rotSpeak .45s ease-in-out 2; }
+@keyframes rotateTablet {
+  0%, 10% { transform: rotate(-90deg); }
+  44%, 60% { transform: rotate(0deg); }
+  94%, 100% { transform: rotate(-90deg); }
+}
+@keyframes rotWave {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-18px); }
+}
+@keyframes rotCloud {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(16px); }
+}
+@keyframes rotSpeak {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rotate-icon svg { animation: none; }
+  .rotate-icon svg { animation: none; transform: rotate(0deg); }
+  .rotate-island-svg .rot-wave-a, .rotate-island-svg .rot-wave-b,
+  .rotate-island-svg .rot-cloud-a, .rotate-island-svg .rot-cloud-b { animation: none; }
 }
 
 /* 좁은 가로 화면: 홈 상단·하단이 넘치지 않게 */

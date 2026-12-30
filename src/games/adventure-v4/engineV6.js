@@ -223,6 +223,18 @@ export class AdventureV6Engine {
     this.safePos = { x: startPos.x, z: startPos.z, heading: startPos.heading };
     this.safeTimer = 0;
     this.input = { left: false, right: false, forward: false, backward: false };
+    // v6.2: 3~4세 탭-투-무브 — 기본 운전 버튼 6개 없이, 가고 싶은 곳을 탭하면 점선 경로로 자동 이동
+    this.autoMode = true;       // true = 탭 이동(기본) / false = 수동 조작(6버튼·키보드)
+    this.autoPath = null;       // 남은 웨이포인트 [{x,z}, ...]
+    this.autoIdx = 0;
+    this.autoDest = null;       // 최종 목적지 {x,z}
+    this.autoStop = false;      // 차량 탭 → 부드러운 정지 중
+    this.ring = null;           // 터치 링 {x,z,t,tapX,tapZ,snapped}
+    this.autoJumpCool = 0;      // 자동 깡총 재사용 대기(초)
+    this.autoJumpCount = 0;
+    this.arriveCount = 0;
+    this.tapCount = 0;
+    this._nav = null;           // 격자 내비게이션 캐시
     this.time = 0;
     this.frame = 0;
     this.hornCount = 0;
@@ -371,19 +383,21 @@ export class AdventureV6Engine {
     // v5.1: 전시대(이젤) 탭 → 기쁨 반응 (캔버스 좌표 → 월드 좌표)
     this._onCanvasDown = (e) => {
       if (this.disposed || this.overview || this.paused) return;
-      if (!this.exhibits.length) return;
       try {
         const rect = this.canvas.getBoundingClientRect();
         const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
         const wx = (sx - this.cssW / 2) / this.zoom + this.cam.x;
         const wz = (sy - this.cssH / 2) / this.zoom + this.cam.z;
+        // v5.1: 전시대(이젤) 탭 → 기쁨 반응
         for (let i = 0; i < this.exhibits.length; i++) {
           const ex = this.exhibits[i];
           if (Math.abs(wx - ex.x) <= EXHIBIT_TAP_PAD && wz >= ex.z - EXHIBIT_EASEL_H - 22 && wz <= ex.z + 20) {
             this.exhibitReact(i, 'tap');
-            break;
+            return;
           }
         }
+        // v6.2: 탭-투-무브 — 탭한 곳으로 이동(차량 탭 → 부드러운 정지)
+        if (this.autoMode) { this.unlockAudio(); this.tapAt(wx, wz); }
       } catch (_) { /* noop */ }
     };
     this.canvas.addEventListener('pointerdown', this._onCanvasDown);
@@ -549,21 +563,204 @@ export class AdventureV6Engine {
   setDrive(which, down) {
     if (this.disposed) return;
     if (which in this.input) this.input[which] = !!down;
+    // v6.2: 키보드·수동 버튼 입력이 들어오면 탭 이동 경로는 즉시 취소
+    if (down && this.autoPath) this.cancelPath();
   }
   clearInput() {
     this.input.left = this.input.right = this.input.forward = this.input.backward = false;
   }
+  // v6.2: 탭 이동 모드(기본) ↔ 수동 조작 토글
+  setAutoMode(on) {
+    this.autoMode = !!on;
+    if (!this.autoMode) { this.cancelPath(); this.autoStop = false; this.ring = null; }
+    return this.autoMode;
+  }
   setTimeScale(s) { this.timeScale = clamp(Number(s) || 1, 0.1, 8); }
-  setPaused(p) { this.paused = !!p; }
+  setPaused(p) {
+    this.paused = !!p;
+    if (this.paused) { this.cancelPath(); this.autoStop = false; }
+  }
   setOverview(on) {
     this.overview = !!on;
     this.clearInput();
+    this.cancelPath(); this.autoStop = false; this.ring = null;
     this.resize();
   }
   setDebug(on) {
     this.debug = !!on;
     if (typeof window !== 'undefined') window.__ADV4_DEBUG = this.debug;
     return this.debug;
+  }
+  // ============================================================
+  // v6.2 탭-투-무브 — 탭한 곳까지 장애물·물·건물을 피하는 점선 경로 (격자 A* + 시야 간소화)
+  // ============================================================
+  cancelPath() {
+    this.autoPath = null; this.autoDest = null; this.autoIdx = 0;
+  }
+  // 탭한 월드 좌표로 데려가기 · 차량을 탭하면 부드러운 정지
+  tapAt(wx, wz) {
+    if (this.disposed) return null;
+    const c = this.car;
+    // 1) 차량 탭 → 부드러운 정지 + 경로·링 제거
+    if (Math.hypot(wx - c.x, wz - c.z) < 66) {
+      this.cancelPath(); this.autoStop = true; this.ring = null;
+      this.stopCount = (this.stopCount || 0) + 1;
+      this.onEvent('tapStop', { count: this.stopCount });
+      return { kind: 'stop' };
+    }
+    if (!this.autoMode) return null;
+    // 2) 목적지 — 탭한 곳이 갈 수 있는 곳이면 그 자리 그대로, 물·건물·갈 수 없는 곳이면 가장 가까운 갈 수 있는 곳으로 보정 (실패·X 표시 없음)
+    const exact = this._walkablePoint(wx, wz, 3);
+    const dest = exact ? { x: wx, z: wz } : this.snapToWalkable(wx, wz);
+    if (!dest) return null;
+    const path = this.findPath(c.x, c.z, dest.x, dest.z);
+    if (!path || !path.length) return null;
+    if (exact) {
+      // 경로 마지막 점은 격자 중심 대신 탭한 정확한 자리 (직선으로 닿을 때만)
+      const prev = path.length > 1 ? path[path.length - 2] : { x: c.x, z: c.z };
+      if (this._lineClear(prev.x, prev.z, dest.x, dest.z)) path[path.length - 1] = { x: dest.x, z: dest.z };
+    }
+    this.autoPath = path; this.autoIdx = 0; this.autoDest = { x: path[path.length - 1].x, z: path[path.length - 1].z }; this.autoStop = false;
+    this.ring = { x: this.autoDest.x, z: this.autoDest.z, after: 0, tapX: wx, tapZ: wz, snapped: !exact && Math.hypot(dest.x - wx, dest.z - wz) > 14 };
+    this.tapCount = (this.tapCount || 0) + 1;
+    this.onEvent('tapMove', { x: dest.x, z: dest.z, waypoints: path.length, snapped: this.ring.snapped });
+    return { kind: 'move', dest: { x: this.autoDest.x, z: this.autoDest.z }, path, snapped: this.ring.snapped };
+  }
+  // 한 지점이 차로 갈 수 있는 곳인가 (경계·바다·강물·장애물 여유)
+  _walkablePoint(x, z, margin = 2) {
+    const B = WORLD.bounds;
+    if (x < B.x0 + 28 || x > B.x1 - 28 || z < B.z0 + 24 || z > B.z1 - 24) return false;
+    if (x > shoreX(z) - WORLD.seaMargin - 10) return false;
+    // 강물: 나무다리(nw 도로) 위가 아니면 못 지나감
+    if (this._riverDist(x, z) < RIVER.half + 8) {
+      const nr = nearestRoad(x, z);
+      if (!(nr.road === 'nw' && nr.dist <= nr.half - 10)) return false;
+    }
+    return clearanceAt(x, z, this.obstacles).d >= CAR.radius + margin;
+  }
+  _riverDist(x, z) {
+    const pts = RIVER.pts; let md = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1;
+      let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const d = Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t));
+      if (d < md) md = d;
+    }
+    return md;
+  }
+  // 도보 가능 격자 (24px 셀 · 한 번만 계산해 캐시)
+  _navGrid() {
+    if (this._nav) return this._nav;
+    const cell = 24;
+    const cols = Math.ceil(WORLD.w / cell), rows = Math.ceil(WORLD.h / cell);
+    const ok = new Uint8Array(cols * rows), cost = new Float32Array(cols * rows);
+    for (let r = 0; r < rows; r++) {
+      for (let q = 0; q < cols; q++) {
+        const x = q * cell + cell / 2, z = r * cell + cell / 2;
+        const i = r * cols + q;
+        if (!this._walkablePoint(x, z, 2)) { ok[i] = 0; cost[i] = 9; continue; }
+        ok[i] = 1;
+        // 도로 위가 짧고 편해요 — A*가 잔디 대신 도로를 따라 가도록 비용 차등
+        const nr = nearestRoad(x, z);
+        let cst = 1.3;
+        if (nr.road && nr.dist <= nr.half) cst = 0.72;
+        const cl = clearanceAt(x, z, this.obstacles).d - CAR.radius;
+        if (cl < 16) cst += 0.5;
+        cost[i] = cst;
+      }
+    }
+    this._nav = { cell, cols, rows, ok, cost };
+    return this._nav;
+  }
+  _nearestWalkableCell(wx, wz, maxRing = 36) {
+    const g = this._navGrid();
+    const q0 = Math.max(0, Math.min(g.cols - 1, Math.floor(wx / g.cell)));
+    const r0 = Math.max(0, Math.min(g.rows - 1, Math.floor(wz / g.cell)));
+    if (g.ok[r0 * g.cols + q0]) return { q: q0, r: r0 };
+    let best = null, bestD = Infinity, foundRing = -1;
+    for (let ring = 1; ring <= maxRing; ring++) {
+      if (foundRing > 0 && ring > foundRing + 1) break;
+      for (let dr = -ring; dr <= ring; dr++) {
+        for (let dq = -ring; dq <= ring; dq++) {
+          if (Math.max(Math.abs(dr), Math.abs(dq)) !== ring) continue;
+          const q = q0 + dq, r = r0 + dr;
+          if (q < 0 || r < 0 || q >= g.cols || r >= g.rows) continue;
+          if (!g.ok[r * g.cols + q]) continue;
+          const x = q * g.cell + g.cell / 2, z = r * g.cell + g.cell / 2;
+          const d = Math.hypot(x - wx, z - wz);
+          if (d < bestD) { bestD = d; best = { q, r }; foundRing = ring; }
+        }
+      }
+    }
+    return best;
+  }
+  // 물·건물·갈 수 없는 곳 → 가장 가까운 갈 수 있는 지점으로 보정
+  snapToWalkable(wx, wz) {
+    const g = this._navGrid();
+    const cell = this._nearestWalkableCell(wx, wz, 36);
+    if (!cell) return null;
+    return { x: cell.q * g.cell + g.cell / 2, z: cell.r * g.cell + g.cell / 2, q: cell.q, r: cell.r };
+  }
+  // 격자 A* (8방향 · 대각선 모서리 금지 · 도로 우선 비용)
+  findPath(sx, sz, gx, gz) {
+    const g = this._navGrid();
+    const cols = g.cols, rows = g.rows, n = cols * rows;
+    // 시작·목표가 막힌 칸(장애물 여유에 딱 붙은 경우 등)이면 주변의 갈 수 있는 칸으로
+    const sc = this._nearestWalkableCell(sx, sz, 8);
+    const gc = this._nearestWalkableCell(gx, gz, 3);
+    if (!sc || !gc) return null;
+    const start = sc.r * cols + sc.q, goal = gc.r * cols + gc.q;
+    if (start === goal) return [{ x: gx, z: gz }];
+    const gScore = new Float32Array(n).fill(Infinity);
+    const came = new Int32Array(n).fill(-1);
+    const closed = new Uint8Array(n);
+    const heap = [];   // [f, idx]
+    const push = (f, idx) => { heap.push([f, idx]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0]; const last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    const hcost = (q, r) => { const dq = Math.abs(q - gc.q), dr = Math.abs(r - gc.r); return (Math.max(dq, dr) + 0.4142 * Math.min(dq, dr)) * 0.72; };
+    gScore[start] = 0; push(hcost(sc.q, sc.r), start);
+    const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
+    let found = false;
+    while (heap.length) {
+      const [, cur] = pop();
+      if (closed[cur]) continue;
+      if (cur === goal) { found = true; break; }
+      closed[cur] = 1;
+      const cq = cur % cols, cr = (cur - cq) / cols;
+      for (const [dq, dr, step] of DIRS) {
+        const q = cq + dq, r = cr + dr;
+        if (q < 0 || r < 0 || q >= cols || r >= rows) continue;
+        const ni = r * cols + q;
+        if (!g.ok[ni] || closed[ni]) continue;
+        if (dq && dr) { if (!g.ok[cr * cols + q] || !g.ok[r * cols + cq]) continue; }   // 모서리 흘러가기 금지
+        const ng = gScore[cur] + step * g.cost[ni];
+        if (ng < gScore[ni]) { gScore[ni] = ng; came[ni] = cur; push(ng + hcost(q, r), ni); }
+      }
+    }
+    if (!found) return null;
+    const cells = [];
+    for (let at = goal; at !== -1; at = came[at]) { const q = at % cols, r = (at - q) / cols; cells.push({ x: q * g.cell + g.cell / 2, z: r * g.cell + g.cell / 2 }); }
+    cells.reverse();
+    // 시야 간소화 — 직선으로 갈 수 있는 먼 점까지 한 번에 이어 부드러운 점선으로
+    const out = [cells[0]];
+    let i = 0;
+    while (i < cells.length - 1) {
+      let j = cells.length - 1;
+      for (; j > i + 1; j--) { if (this._lineClear(cells[i].x, cells[i].z, cells[j].x, cells[j].z)) break; }
+      out.push(cells[j]); i = j;
+    }
+    out.shift();
+    return out.length ? out : [{ x: gx, z: gz }];
+  }
+  _lineClear(x1, z1, x2, z2) {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const steps = Math.max(1, Math.ceil(len / 10));
+    for (let k = 1; k <= steps; k++) {
+      const t = k / steps;
+      if (!this._walkablePoint(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, 1)) return false;
+    }
+    return true;
   }
   setPosition(x, z, heading = this.car.heading) {
     const c = this.car;
@@ -845,23 +1042,79 @@ export class AdventureV6Engine {
     const inp = this.input;
 
     // 1) 속도 (전진/후진/자연 감속 — 버튼을 놓으면 부드러운 관성 감속)
+    // v6.2 탭-투-무브: 키보드/수동 버튼 입력이 들어오면 자동 경로를 즉시 취소하고 그대로 수동 조종.
+    const manualIn = inp.left || inp.right || inp.forward || inp.backward;
+    if (manualIn && this.autoPath) this.cancelPath();
     const fwd = inp.forward && !inp.backward;
     const back = inp.backward && !inp.forward;
-    if (fwd) {
-      if (c.speed < -5) c.speed = Math.min(0, c.speed + CAR.brake * dt);
-      else c.speed += CAR.accel * dt;
-    } else if (back) {
-      if (c.speed > 5) c.speed = Math.max(0, c.speed - CAR.brake * dt);
-      else c.speed -= CAR.accel * dt;
-    } else {
-      const drag = CAR.coastDrag * dt;
-      if (Math.abs(c.speed) <= drag) c.speed = 0;
-      else c.speed -= Math.sign(c.speed) * drag;
+    let autoSteer = 0, autoFollow = false;
+    if (this.autoPath && !manualIn && !this.paused && !this.overview) {
+      // 웨이포인트 통과 판정 → 다음 점으로
+      while (this.autoIdx < this.autoPath.length - 1
+        && Math.hypot(this.autoPath[this.autoIdx].x - c.x, this.autoPath[this.autoIdx].z - c.z) < 28) this.autoIdx++;
+      const wp = this.autoPath[this.autoIdx] || this.autoDest;
+      const want = Math.atan2(wp.x - c.x, wp.z - c.z);
+      const diff = normAngle(want - c.heading);
+      const distDest = Math.hypot(this.autoDest.x - c.x, this.autoDest.z - c.z);
+      if (distDest < 15) {
+        // 도착 — 경로 제거 후 감속 정지 (링은 잠깐 남아 있다 사라짐)
+        this.autoPath = null; this.autoDest = null; this.autoIdx = 0; this.autoStop = true;
+        this.arriveCount = (this.arriveCount || 0) + 1;
+        this.onEvent('arrive', { count: this.arriveCount });
+      } else {
+        autoFollow = true;
+        const ad = Math.abs(diff);
+        autoSteer = clamp(diff * 2.6, -1, 1);
+        let tv = 290;                                  // 직선 최고 속도
+        if (ad > 1.5) tv = 75; else if (ad > 0.7) tv = 170;   // 크게 꺾어야 하면 천천히
+        if (distDest < 230) tv = Math.min(tv, 70 + distDest * 1.0);   // 도착 직전 감속
+        if (c.speed < tv) c.speed = Math.min(tv, c.speed + CAR.accel * dt * (ad > 1.5 ? 0.55 : 1));
+        else c.speed = Math.max(tv, c.speed - CAR.brake * dt);
+      }
+    }
+    if (this.autoStop) {
+      // 차량 탭(또는 도착) — 브레이크로 부드럽게 정지
+      const br = CAR.brake * dt;
+      c.speed = Math.abs(c.speed) <= br ? 0 : c.speed - Math.sign(c.speed) * br;
+      if (c.speed === 0) this.autoStop = false;
+    } else if (!autoFollow) {
+      if (fwd) {
+        if (c.speed < -5) c.speed = Math.min(0, c.speed + CAR.brake * dt);
+        else c.speed += CAR.accel * dt;
+      } else if (back) {
+        if (c.speed > 5) c.speed = Math.max(0, c.speed - CAR.brake * dt);
+        else c.speed -= CAR.accel * dt;
+      } else {
+        const drag = CAR.coastDrag * dt;
+        if (Math.abs(c.speed) <= drag) c.speed = 0;
+        else c.speed -= Math.sign(c.speed) * drag;
+      }
     }
     c.speed = clamp(c.speed, -CAR.maxReverse, CAR.maxForward);
 
+    // 1-b) v6.2: 탭 이동 중 앞에 장애물·경계가 바짝 다가오면 자동으로 살짝 깡총 (낮은 턱·돌멩이 자동 통과 느낌)
+    if (autoFollow && c.onGround) {
+      if (this.autoJumpCool > 0) this.autoJumpCool = Math.max(0, this.autoJumpCool - dt);
+      else if (Math.abs(c.speed) > 70) {
+        const dirS = c.speed >= 0 ? 1 : -1;
+        const hx = Math.sin(c.heading) * dirS, hz = Math.cos(c.heading) * dirS;
+        const look = 34 + Math.abs(c.speed) * 0.22;
+        const JB = WORLD.bounds;
+        let ahead = false;
+        for (const dist of [look * 0.6, look]) {
+          for (const off of [0, -16, 16]) {
+            const px = c.x + hx * dist + hz * off, pz = c.z + hz * dist - hx * off;
+            if (px < JB.x0 + 36 || px > JB.x1 - 36 || pz < JB.z0 + 36 || pz > JB.z1 - 36 || px > shoreX(pz) - WORLD.seaMargin - 8) { ahead = true; break; }
+            if (clearanceAt(px, pz, this.obstacles).d < CAR.radius + 8) { ahead = true; break; }
+          }
+          if (ahead) break;
+        }
+        if (ahead && this.jump()) { this.autoJumpCool = 1.0; this.autoJumpCount++; }
+      }
+    }
+
     // 2) 회전 (속도 연동 · 정지 시 과회전 없음 · 후진 시 반대 조향 · v4.1 부드러운 각속도 보간)
-    const steer = (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
+    const steer = autoFollow ? autoSteer : (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
     const spdFactor = Math.min(1, Math.abs(c.speed) / CAR.steerSpeedRef);
     const dirSign = c.speed >= -6 ? 1 : -1;
     c.yawTarget = steer * CAR.maxYawRate * spdFactor * dirSign;
@@ -939,7 +1192,7 @@ export class AdventureV6Engine {
     this.surfaceRoad = nrSurf.road;
     const _bdeck = bridgeDeckCenter();
     this.onBridge = !!(nrSurf.road === 'nw' && nrSurf.dist <= nrSurf.half && Math.abs(c.x - _bdeck.x) < 70 && Math.abs(c.z - _bdeck.z) < 62);
-    this._updateSurfaceFx(dt, surface, nrSurf, fwd || back);
+    this._updateSurfaceFx(dt, surface, nrSurf, fwd || back || autoFollow);
 
     // 7) 안전 위치 기록 (도로 위 + 충돌 없음)
     this.safeTimer += dt;
@@ -1110,6 +1363,11 @@ export class AdventureV6Engine {
     }
 
     // 11) 카메라 (부드러운 추적 + 이동 방향 살짝 앞서)
+    // v6.2: 탭 링은 도착·정지 후 잠시 뒤 사라짐
+    if (this.ring) {
+      if (!this.autoPath && !this.autoStop) this.ring.after += dt;
+      if (!this.autoPath && !this.autoStop && this.ring.after > 1.2) this.ring = null;
+    }
     this._updateCamera(dt, true);
     this._clampCam(false);
 
@@ -1401,6 +1659,8 @@ export class AdventureV6Engine {
     this._drawWaterFx(ctx, vz0, vz1);
     // v4.1: 지면 레이어 — 나무다리 · 꽃(지면 장식) · 공룡 발자국 힌트 · 타이어 자국 · 해변 물결 파문
     this._drawGroundLayer(ctx, vx0, vx1, vz0, vz1);
+    // v6.2: 탭-투-무브 점선 경로 + 목적지 터치 링 (지면 위 · 오브젝트 아래)
+    if (!this.overview) this._drawTapGuide(ctx);
 
     if (this.overview) {
       this._drawOverviewWorld(ctx);
@@ -1553,6 +1813,43 @@ export class AdventureV6Engine {
   }
 
   // v4.1: 지면 레이어 — 나무다리 · 꽃 · 공룡 발자국 힌트 · 타이어 자국 · 해변 물결 파문 · 깨진 껍데기
+  // v6.2: 탭-투-무브 안내 — 밝은 점선 경로(차 → 남은 경로 → 목적지) + 반투명 원형 터치 링
+  _drawTapGuide(ctx) {
+    const c = this.car;
+    const ring = this.ring;
+    const path = this.autoPath;
+    if (!ring && !(path && path.length)) return;
+    ctx.save();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    if (path && path.length) {
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.z);
+      for (let i = this.autoIdx; i < path.length; i++) ctx.lineTo(path[i].x, path[i].z);
+      // 부드러운 흰 테두리 + 노란 점선 (점선이 천천히 목적지 쪽으로 흐름)
+      ctx.strokeStyle = 'rgba(255,255,255,0.82)'; ctx.lineWidth = 14; ctx.setLineDash([]); ctx.stroke();
+      ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 7; ctx.setLineDash([18, 14]); ctx.lineDashOffset = -this.time * 56; ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (ring) {
+      const pulse = 1 + 0.08 * Math.sin(this.time * 6);
+      const fade = (!path && !this.autoStop) ? Math.max(0, 1 - Math.max(0, ring.after - 0.5) / 0.7) : 1;
+      if (fade > 0) {
+        ctx.globalAlpha = fade;
+        // 바깥 반투명 원 + 흰 테두리
+        ctx.beginPath(); ctx.arc(ring.x, ring.z, 42 * pulse, 0, TAU);
+        ctx.fillStyle = 'rgba(255,255,255,0.30)'; ctx.fill();
+        ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.96)'; ctx.stroke();
+        // 안쪽 노란 점선 링 (천천히 도는 느낌)
+        ctx.beginPath(); ctx.arc(ring.x, ring.z, 27 * pulse, 0, TAU);
+        ctx.lineWidth = 5; ctx.strokeStyle = '#ffd23c'; ctx.setLineDash([10, 8]); ctx.lineDashOffset = this.time * 42; ctx.stroke();
+        ctx.setLineDash([]);
+        // 가운데 점
+        ctx.beginPath(); ctx.arc(ring.x, ring.z, 7, 0, TAU); ctx.fillStyle = '#ffd23c'; ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   _drawGroundLayer(ctx, vx0, vx1, vz0, vz1) {
     const t = this.time;
     // 1) 나무다리: 도로가 강을 건너는 교차점에 도로 방향으로 딱 맞춰 먼저 그림 (차·공룡이 달 위에 그려짐)
@@ -2694,6 +2991,14 @@ export class AdventureV6Engine {
         surfaceKind: this.surfaceKind || null, surfaceTransition: !!this.surfaceTransition, surfaceRoad: this.surfaceRoad || null,
         sprites: V6_SPRITE_NAMES.filter((n) => !!this.images[n]), spritesLoaded: this.v6SpritesLoaded || 0,
         zones: ZONES.map((z) => z.id), zoneTotal: ZONE_TOTAL, roadKinds: Array.from(new Set(ROADS.map((r) => r.kind))),
+        // v6.2: 탭 이동 상태 (탭-투-무브)
+        auto: {
+          mode: this.autoMode, moving: !!this.autoPath,
+          dest: this.autoDest ? { x: +this.autoDest.x.toFixed(1), z: +this.autoDest.z.toFixed(1) } : null,
+          waypoints: this.autoPath ? this.autoPath.length - this.autoIdx : 0,
+          ring: this.ring ? { x: +this.ring.x.toFixed(1), z: +this.ring.z.toFixed(1), snapped: !!this.ring.snapped } : null,
+          taps: this.tapCount, arrives: this.arriveCount, stops: this.stopCount || 0, jumps: this.autoJumpCount,
+        },
       },
     };
   }
@@ -2977,7 +3282,9 @@ function paintTerrain(ctx) {
     ctx.fillStyle = mg; ctx.beginPath(); ctx.ellipse(fx, fz + 40, 120, 70, 0, 0, TAU); ctx.fill();
   }
 
-  // 7) 도로 (종류별 페인트 + 양 끝 전환 페이드)
+  // 7) 도로 — v6.2 2패스 렌더링: 먼저 모든 도로의 바깥 테두리(Pass 1) → 다음에 모든 도로의 안쪽 면·재질·전환 페이드(Pass 2)
+  //    교차부에서 한 도로의 어두운 테두리가 다른 도로의 면을 가로지으며 겹쳐 보이던 문제를 없앰
+  for (const road of ROADS) paintRoadBorder(ctx, road);
   for (const road of ROADS) paintRoad(ctx, road);
 
   // 8) 시작 캠프 지면 (다져진 흙 + 모닥불 자리)
@@ -3060,6 +3367,17 @@ function paintRoadTransition(ctx, road, fromStart) {
   ctx.restore();
 }
 
+// v6.2: 도로 바깥 테두리(Pass 1) — 종류별 제일 바깥 어두운 선만 먼저 그립니다
+const ROAD_BORDER = { asphalt: ['#4f545e', 18], gravel: ['#8a7d66', 14], sandroad: ['#cbab6c', 14], dirt: ['#8f6234', 14], boardwalk: ['#7c5226', 14] };
+function paintRoadBorder(ctx, road) {
+  const spec = ROAD_BORDER[road.kind] || ROAD_BORDER.dirt;
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  tracePolyline(ctx, road.pts, road.closed);
+  ctx.strokeStyle = spec[0]; ctx.lineWidth = road.width + spec[1]; ctx.stroke();
+  ctx.restore();
+}
+
 function paintRoad(ctx, road) {
   const half = road.width / 2;
   const rnd = mulberry32((road.id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 7) | 0) >>> 0);
@@ -3067,7 +3385,6 @@ function paintRoad(ctx, road) {
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   tracePolyline(ctx, road.pts, road.closed);
   if (road.kind === 'asphalt') {
-    ctx.strokeStyle = '#4f545e'; ctx.lineWidth = road.width + 18; ctx.stroke();
     ctx.strokeStyle = '#8a8f9a'; ctx.lineWidth = road.width; ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,0.82)'; ctx.lineWidth = 4;
     for (const off of [-(half - 9), half - 9]) {
@@ -3099,7 +3416,6 @@ function paintRoad(ctx, road) {
     }
   } else if (road.kind === 'gravel') {
     // v6: 자갈길 — 따뜻한 회갈색 자갈 본체 + 굵은 자갈돌 + 바퀴 자국
-    ctx.strokeStyle = '#8a7d66'; ctx.lineWidth = road.width + 14; ctx.stroke();
     ctx.strokeStyle = '#c2b69f'; ctx.lineWidth = road.width; ctx.stroke();
     ctx.strokeStyle = 'rgba(236,228,208,0.5)'; ctx.lineWidth = road.width - 30; ctx.stroke();
     ctx.strokeStyle = 'rgba(105,92,70,0.24)'; ctx.lineWidth = 6;
@@ -3132,7 +3448,6 @@ function paintRoad(ctx, road) {
     }
   } else if (road.kind === 'sandroad') {
     // v6: 모래길 — 해변 모래빛 본체 + 잔물결 + 모래 알갱이
-    ctx.strokeStyle = '#cbab6c'; ctx.lineWidth = road.width + 14; ctx.stroke();
     ctx.strokeStyle = '#efd9a2'; ctx.lineWidth = road.width; ctx.stroke();
     ctx.strokeStyle = 'rgba(255,246,214,0.55)'; ctx.lineWidth = road.width - 28; ctx.stroke();
     ctx.strokeStyle = 'rgba(186,148,88,0.24)'; ctx.lineWidth = 6;
@@ -3163,7 +3478,6 @@ function paintRoad(ctx, road) {
       }
     }
   } else if (road.kind === 'dirt') {
-    ctx.strokeStyle = '#8f6234'; ctx.lineWidth = road.width + 14; ctx.stroke();
     ctx.strokeStyle = '#d1a066'; ctx.lineWidth = road.width; ctx.stroke();
     ctx.strokeStyle = 'rgba(255,236,196,0.42)'; ctx.lineWidth = road.width - 30; ctx.stroke();
     ctx.strokeStyle = 'rgba(120,78,36,0.30)'; ctx.lineWidth = 7;
@@ -3202,7 +3516,6 @@ function paintRoad(ctx, road) {
     }
   } else {
     // boardwalk (v4 호환)
-    ctx.strokeStyle = '#7c5226'; ctx.lineWidth = road.width + 14; ctx.stroke();
     ctx.strokeStyle = '#d8a66a'; ctx.lineWidth = road.width; ctx.stroke();
     ctx.strokeStyle = 'rgba(255,236,200,0.3)'; ctx.lineWidth = road.width - 22; ctx.stroke();
   }

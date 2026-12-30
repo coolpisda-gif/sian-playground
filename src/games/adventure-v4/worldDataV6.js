@@ -739,10 +739,18 @@ export const ZONE_TOTAL = ZONES.length;
 export function zoneInfo(id) { return ZONES.find((z) => z.id === id); }
 
 // v6 구역 → 4대 미니게임 바로 열기 배지 (v4 ZONE_GAME 과 별도)
+// v6.2: 한 구역에 배지 2개까지 — 캠프·구조대에서 A(구조대)와 함께 B(공룡 마을 건설 · 5개 미션)도 바로 열기
 export const V6_ZONE_GAME = {
-  camp: 'rescue', rescue: 'rescue', meadow: 'versus', beach: 'versus',
-  jungle: 'explore', waterfall: 'explore', rocky: 'explore', fossil: 'explore', nest: 'explore',
+  camp: ['rescue', 'build'], rescue: ['rescue', 'build'],
+  meadow: ['versus'], beach: ['versus'],
+  jungle: ['explore'], waterfall: ['explore'], rocky: ['explore'], fossil: ['explore'], nest: ['explore'],
 };
+// 구역 id → 미니게임 id 배열 (문자열로 적어 둔 예전 형식도 그대로 허용)
+export function zoneGames(zoneId) {
+  const v = V6_ZONE_GAME[zoneId];
+  if (!v) return [];
+  return Array.isArray(v) ? v.slice() : [v];
+}
 
 export function zoneFor(x, z) {
   if (Math.hypot(x - CAMP.x, z - CAMP.z) < 215) return zoneInfo('camp');

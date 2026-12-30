@@ -30,16 +30,62 @@ function parseRoute() {
 
 // ---------- v5.1.1: 세로 모드 회전 안내 (큰 회전 태블릿 그림 + '가로로!' 짧은 단어) ----------
 // 시안이는 글자를 읽지 못해요 → 그림+음성이 주, 글자는 2~4글자 보조. 가로로 돌리면 즉시 자동 해제.
+// v6.2: 단순 도형 → 부드러운 공룡섬 톤 그림(하늘·바다·섬·야자수·공룡) + 반복 회전 태블릿 일러스트 + 🔊 듣기 버튼
+// (음성·그림은 모두 로컬 SVG/CSS + 브라우저 음성으로 무료 — 새 파일 없음)
+const ROTATE_ISLAND_SVG = `
+<svg class="rotate-island-svg" viewBox="0 0 480 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="rotSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cdeeff"/><stop offset="0.55" stop-color="#e9f8ff"/><stop offset="1" stop-color="#fff4cf"/>
+    </linearGradient>
+    <linearGradient id="rotSea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#93daf2"/><stop offset="1" stop-color="#55b7df"/>
+    </linearGradient>
+    <linearGradient id="rotIsle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a4e284"/><stop offset="1" stop-color="#59b65c"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="480" height="300" rx="40" fill="url(#rotSky)"/>
+  <circle cx="398" cy="56" r="36" fill="#ffe27a" opacity="0.92"/>
+  <circle cx="398" cy="56" r="52" fill="#ffe27a" opacity="0.25"/>
+  <g class="rot-cloud rot-cloud-a" fill="#ffffff" opacity="0.92">
+    <ellipse cx="92" cy="58" rx="40" ry="15"/><ellipse cx="124" cy="48" rx="28" ry="13"/><ellipse cx="62" cy="50" rx="22" ry="11"/>
+  </g>
+  <g class="rot-cloud rot-cloud-b" fill="#ffffff" opacity="0.78">
+    <ellipse cx="300" cy="84" rx="34" ry="12"/><ellipse cx="326" cy="76" rx="22" ry="10"/>
+  </g>
+  <path d="M0 208 Q120 196 240 206 T480 202 L480 264 Q480 300 444 300 L36 300 Q0 300 0 264 Z" fill="url(#rotSea)"/>
+  <path class="rot-wave rot-wave-a" d="M-20 232 Q40 224 100 232 T220 232 T340 232 T460 232 T580 232" fill="none" stroke="#dff6ff" stroke-width="5" stroke-linecap="round" opacity="0.82"/>
+  <path class="rot-wave rot-wave-b" d="M-20 254 Q50 246 120 254 T260 254 T400 254 T540 254 T680 254" fill="none" stroke="#f0fbff" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+  <path d="M86 238 Q104 168 188 154 Q252 112 330 138 Q404 160 414 238 Z" fill="url(#rotIsle)"/>
+  <path d="M134 238 Q160 198 218 190 Q280 178 320 208 Q340 222 346 238 Z" fill="#7ccb68" opacity="0.75"/>
+  <path d="M150 202 Q146 172 158 148" fill="none" stroke="#9a6a3a" stroke-width="7" stroke-linecap="round"/>
+  <path d="M158 148 Q128 130 110 152 M158 148 Q134 116 108 122 M158 148 Q184 118 212 132 M158 148 Q190 140 206 160" fill="none" stroke="#3f9d5c" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="150" cy="150" r="8" fill="#8a5a2a"/>
+  <g class="rot-dino" fill="#3d9d7a">
+    <ellipse cx="302" cy="196" rx="34" ry="20"/>
+    <path d="M326 190 Q344 168 350 140 Q352 126 360 128 Q368 130 362 144 Q354 176 336 204 Z"/>
+    <circle cx="358" cy="132" r="7"/>
+    <rect x="286" y="206" width="10" height="18" rx="4"/><rect x="308" y="206" width="10" height="18" rx="4"/>
+    <path d="M270 194 Q258 186 252 172" fill="none" stroke="#3d9d7a" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  <g class="rot-foot" fill="#fff8d8" opacity="0.92">
+    <ellipse cx="206" cy="220" rx="7" ry="5"/><ellipse cx="222" cy="212" rx="6" ry="4.5"/><ellipse cx="238" cy="222" rx="6" ry="4.5"/>
+  </g>
+</svg>`;
+
 const ROTATE_ICON_SVG = `
-<svg viewBox="0 0 160 160" aria-hidden="true" focusable="false">
-  <path d="M124 96 A54 54 0 1 1 132 64" fill="none" stroke="#ffb84d" stroke-width="11" stroke-linecap="round"/>
-  <path d="M136 36 L132 68 L102 60 Z" fill="#ffb84d"/>
-  <rect x="22" y="45" width="116" height="76" rx="16" fill="#fffdf6" stroke="#a86a2a" stroke-width="7"/>
-  <rect x="33" y="56" width="94" height="54" rx="10" fill="#d9f2ff"/>
-  <circle cx="62" cy="78" r="5.5" fill="#3a2a1a"/>
-  <circle cx="98" cy="78" r="5.5" fill="#3a2a1a"/>
-  <path d="M64 92 Q80 102 96 92" fill="none" stroke="#3a2a1a" stroke-width="5.5" stroke-linecap="round"/>
-  <circle cx="80" cy="119" r="0" fill="none"/>
+<svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+  <path d="M156 104 A56 56 0 1 1 148 66" fill="none" stroke="#ffb84d" stroke-width="11" stroke-linecap="round"/>
+  <path d="M152 34 L148 70 L114 60 Z" fill="#ffb84d"/>
+  <g class="rot-tablet">
+    <rect x="22" y="56" width="156" height="96" rx="18" fill="#fffdf6" stroke="#a86a2a" stroke-width="8"/>
+    <rect x="36" y="68" width="128" height="70" rx="11" fill="#d9f2ff"/>
+    <path d="M36 122 Q70 112 102 120 T164 118 L164 138 L36 138 Z" fill="#8fd8a8" opacity="0.8"/>
+    <circle cx="128" cy="86" r="10" fill="#ffe27a"/>
+    <path d="M70 114 Q78 96 94 98 Q108 100 110 114 Z" fill="#58b87a"/>
+    <circle cx="146" cy="132" r="3.5" fill="#3a2a1a"/><circle cx="122" cy="132" r="3.5" fill="#3a2a1a"/>
+  </g>
 </svg>`;
 
 function setupRotateGuard() {
@@ -50,8 +96,25 @@ function setupRotateGuard() {
     el.className = 'rotate-overlay';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', '태블릿을 가로로 돌려 주세요');
-    el.innerHTML = `<div class="rotate-inner"><div class="rotate-icon">${ROTATE_ICON_SVG}</div><div class="rotate-word">가로로!</div></div>`;
+    // 주의: 오버레이의 글자(textContent)는 '가로로!' 하나만 유지(테스트·낭독 호환). 듣기 버튼 글자는 CSS content 로 그림.
+    el.innerHTML = `<div class="rotate-inner"><div class="rotate-scene">${ROTATE_ISLAND_SVG}<div class="rotate-icon">${ROTATE_ICON_SVG}</div></div><div class="rotate-word">가로로!</div><button class="rotate-listen" id="rotate-listen" type="button" aria-label="가로로 돌려 주세요 듣기"></button></div>`;
     document.body.appendChild(el);
+  }
+  const listenBtn = el.querySelector('#rotate-listen');
+  if (listenBtn) {
+    listenBtn.addEventListener('click', () => {
+      try {
+        const synth = window.speechSynthesis;
+        if (synth && typeof SpeechSynthesisUtterance !== 'undefined') {
+          const u = new SpeechSynthesisUtterance('태블릿을 가로로 돌려 주세요!');
+          u.lang = 'ko-KR'; u.rate = 0.9; u.pitch = 1.08;
+          synth.cancel();
+          synth.speak(u);
+        }
+      } catch (_) { /* 음성 미지원 기기: 버튼 반짝임만 */ }
+      listenBtn.classList.add('speaking');
+      setTimeout(() => listenBtn.classList.remove('speaking'), 900);
+    });
   }
   const isPortrait = () => window.innerHeight > window.innerWidth;
   const apply = () => {

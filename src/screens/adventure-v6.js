@@ -6,7 +6,7 @@
 //   - 디버그 모드(?debug=1) · 태블릿 가로모드 HUD 여백 미세 조정
 import { playTick } from '../core/audio.js';
 import { AdventureV6Engine, parseDebugFlag } from '../games/adventure-v4/engineV6.js';
-import { STAR_TOTAL, zoneFor, DINO_DEFS, ZONE_TOTAL, EGGS, EXHIBIT_MAX, V6_ZONE_GAME, ZONES } from '../games/adventure-v4/worldDataV6.js';
+import { STAR_TOTAL, zoneFor, DINO_DEFS, ZONE_TOTAL, EGGS, EXHIBIT_MAX, V6_ZONE_GAME, zoneGames, ZONES } from '../games/adventure-v4/worldDataV6.js';
 // v5.0: 4대 미니게임 19미션 허브 (meta.minigames 독립 저장 · 공룡 집/다리/꾸미기 영구 반영)
 import { MinigameHub } from '../games/minigames/hub.js';
 import { gameDef, starTotal, MISSION_TOTAL, MISSION_DEFS, GAME_DEFS, missionsOfGame } from '../games/minigames/data.js';
@@ -16,6 +16,10 @@ import { sayVoice as sayMgVoice, unlockMinigameAudio } from '../games/minigames/
 
 const MUTE_KEY = 'sian:adventure-v4-muted';
 const STYLE_ID = 'adv6-style';
+// v6.2: 원터치(기본) ↔ 수동 조작 토글 · 첫 진입 '좌우!' 안내 1회 기록 · 공룡 가까이 상호작용 버튼 거리
+const MANUAL_KEY = 'sian:adv6-manual';
+const GUIDE_KEY = 'sian:adv6-guide-done';
+const NEAR_DINO_SHOW = 240;
 
 // 점프 버튼 아이콘: 캥거루 → 귀여운 자동차 점프 SVG (통통 튀는 미니카 + 위쪽 화살표)
 const JUMP_CAR_SVG = `
@@ -149,18 +153,90 @@ const STYLE_TEXT = `
 }
 .adv4-mission-chip small { font-size: .82em; font-weight: 900; color: #a85a00; margin-left: 2px; }
 .adv4-mission-chip:active { transform: translateY(2px); }
-.adv4-zone-mission {
+.adv4-zone-missions {
   position: absolute; right: calc(14px + env(safe-area-inset-right, 0px)); top: calc(170px + env(safe-area-inset-top, 0px)); z-index: 7;
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none;
+}
+.adv4-zone-mission {
   border: 3px solid #fff; border-radius: 999px; padding: 9px 18px;
   background: linear-gradient(180deg, #d4f7dc, #7fd48f); color: #1f5a32;
   font-family: inherit; font-weight: 900; font-size: clamp(13px, 1.15vw, 17px);
   box-shadow: 0 5px 0 rgba(30, 90, 50, .35), 0 8px 18px rgba(0, 0, 0, .18);
   cursor: pointer; white-space: nowrap; visibility: hidden; opacity: 0; transform: translateY(6px);
-  transition: opacity .18s, transform .18s, visibility .18s;
+  transition: opacity .18s, transform .18s, visibility .18s; pointer-events: none;
 }
-.adv4-zone-mission.show { visibility: visible; opacity: 1; transform: translateY(0); }
+.adv4-zone-missions .adv4-zone-mission.show { visibility: visible; opacity: 1; transform: translateY(0); pointer-events: auto; }
 .adv4-zone-mission:active { transform: translateY(3px); }
-@media (max-width: 900px) { .adv4-zone-mission { top: calc(138px + env(safe-area-inset-top, 0px)); padding: 7px 12px; } }
+@media (max-width: 900px) { .adv4-zone-missions { top: calc(138px + env(safe-area-inset-top, 0px)); } .adv4-zone-mission { padding: 7px 12px; } }
+
+/* v6.2: 탭-투-무브 — 기본(simple)은 운전 버튼 6개 모두 숨김 · 수동 조작 토글에서만 6버튼 표시 */
+.adv4-manual-chip {
+  background: linear-gradient(180deg, #f3eeff, #d2c4ff); color: #4a3a8a; border-color: #fff;
+  box-shadow: 0 3px 0 rgba(70, 50, 150, .3), 0 4px 14px rgba(0, 0, 0, .14);
+  font-size: clamp(12px, 1.05vw, 15px); padding: 0 12px;
+}
+.adv4-manual-chip.on { background: linear-gradient(180deg, #ffe9b8, #ffc46b); color: #6a4200; }
+.adv4-manual-chip:active { transform: translateY(2px); }
+.adv-stage.simple .adv-buttons-left, .adv-stage.simple .adv-buttons-right { display: none !important; }
+
+/* 공룡 가까이 갔을 때만 나오는 큰 상호작용 버튼 1개 (빵빵!) */
+.adv4-near-act {
+  position: absolute; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(10px) scale(.9);
+  z-index: 7; pointer-events: none; opacity: 0; transition: opacity .18s, transform .18s;
+  width: clamp(108px, 10vw, 136px); height: clamp(108px, 10vw, 136px); border-radius: 50%;
+  border: 5px solid rgba(255, 255, 255, .95);
+  background: radial-gradient(circle at 35% 30%, #ffe08a, #ff9a2e); color: #6a3a00;
+  font-family: inherit; font-weight: 900; font-size: clamp(15px, 1.4vw, 19px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  box-shadow: 0 6px 0 rgba(180, 100, 0, .5), 0 8px 20px rgba(0, 0, 0, .2); cursor: pointer; touch-action: none;
+}
+.adv4-near-act.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); pointer-events: auto; animation: advNearPulse 1.5s ease-in-out infinite; }
+.adv4-near-act:active { transform: translateX(-50%) translateY(0) scale(.94); }
+.adv4-near-act .na-emoji { font-size: clamp(34px, 3.4vw, 46px); line-height: 1.05; }
+@keyframes advNearPulse {
+  0%, 100% { box-shadow: 0 6px 0 rgba(180, 100, 0, .5), 0 0 0 0 rgba(255, 190, 70, .55); }
+  50% { box-shadow: 0 6px 0 rgba(180, 100, 0, .5), 0 0 0 14px rgba(255, 190, 70, 0); }
+}
+
+/* 첫 진입 1회 안내 — 손가락 탭 힌트 펄스 + '콕!' (탭하면 즉시 사라짐) */
+.adv4-guide {
+  position: absolute; left: 50%; bottom: calc(210px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(8px);
+  z-index: 8; display: flex; align-items: center; gap: clamp(10px, 1.4vw, 18px);
+  padding: 10px 26px 10px 22px; border-radius: 999px; background: rgba(255, 252, 240, .95); border: 4px solid #fff;
+  box-shadow: 0 6px 0 rgba(150, 90, 30, .28), 0 10px 24px rgba(0, 0, 0, .2);
+  opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; white-space: nowrap;
+}
+.adv4-guide.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.adv4-guide .g-finger { font-size: clamp(44px, 5vw, 66px); line-height: 1; display: inline-block; transform-origin: 50% 80%; animation: advGuideTap 1.1s ease-in-out infinite; }
+.adv4-guide .g-ring {
+  width: clamp(34px, 3.4vw, 46px); height: clamp(34px, 3.4vw, 46px); border-radius: 50%;
+  border: 5px solid #ffcf33; background: rgba(255, 207, 51, .22); animation: advGuideRipple 1.1s ease-out infinite;
+}
+.adv4-guide .g-word {
+  font-size: clamp(34px, 3.6vw, 50px); font-weight: 900; color: #e07a00; letter-spacing: -1px;
+  text-shadow: 0 3px 0 #fff3c8;
+}
+@keyframes advGuideTap {
+  0%, 100% { transform: translateY(-6px) scale(1); opacity: .82; }
+  45% { transform: translateY(3px) scale(.9); opacity: 1; }
+  60% { transform: translateY(1px) scale(1.02); opacity: 1; }
+}
+@keyframes advGuideRipple {
+  0% { transform: scale(.55); opacity: 1; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+
+/* v6.2: 탐험 팝업 — 🎮 미션·⭐ 별·🥚 알·🎨 내 공룡 한눈에 구분 */
+.adv4-bk-tally { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px 0 6px; }
+.adv4-bk-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 6px 14px; border-radius: 999px; border: 3px solid #fff;
+  font-weight: 900; font-size: clamp(12px, 1.15vw, 16px); box-shadow: 0 3px 0 rgba(60, 90, 120, .18);
+}
+.adv4-bk-pill b { font-size: 1.1em; }
+.adv4-bk-pill.m { background: #fff0cf; color: #7a4a00; }
+.adv4-bk-pill.s { background: #fff7c2; color: #8a5a00; }
+.adv4-bk-pill.e { background: #e2f4ff; color: #1f5580; }
+.adv4-bk-pill.c { background: #e3f8e7; color: #1f6a3a; }
 
 /* v5.1: 숨겨진 축하 카드가 캔버스 가운데 탭을 막지 않도록 — 보일 때만 포인트 이벤트 받음 */
 .adv4-celebrate-card { pointer-events: none; }
@@ -279,7 +355,8 @@ export async function mountAdventureV6(root, ctx) {
           <button class="adv-chip adv-home" id="adv4-home" type="button" aria-label="홈으로 돌아가기">🏠 홈</button>
           <button class="adv-chip adv-return" id="adv4-return" type="button" aria-label="마지막 안전한 곳으로 복귀">↺ 복귀</button>
           <button class="adv-chip adv4-mission-chip" id="adv4-missions" type="button" aria-label="미니게임 미션 허브 열기">🎮 미션 <small id="adv4-missions-stars">⭐ 0/${MISSION_TOTAL}</small></button>
-          <button class="adv-chip adv4-book-chip" id="adv4-book" type="button" aria-label="공룡 탐험 스티커 도감 열기">📖 도감 <small id="adv4-book-count">0/${MISSION_TOTAL + STAR_TOTAL + EGGS.length}</small></button>
+          <button class="adv-chip adv4-book-chip" id="adv4-book" type="button" aria-label="공룡섬 탐험 모음 열기">🏆 탐험 <small id="adv4-book-count">0/${MISSION_TOTAL + STAR_TOTAL + EGGS.length}</small></button>
+          <button class="adv-chip adv4-manual-chip" id="adv4-manual" type="button" aria-label="수동 조작 켜기 또는 끄기" aria-pressed="false">🕹️ 수동</button>
           <div class="adv-zone" id="adv4-zone" aria-live="polite"><span id="adv4-zone-emoji">🏕️</span> <b id="adv4-zone-name">시작 캠프</b></div>
           <div class="adv-top-right">
             <div class="adv-chip adv-stars" id="adv4-stars" aria-label="모은 별">⭐ <b id="adv4-star-count">${startStars}</b> / ${STAR_TOTAL}</div>
@@ -297,14 +374,19 @@ export async function mountAdventureV6(root, ctx) {
         <div class="adv4-egg-pop" id="adv4-egg-pop" aria-hidden="true">톡! 🐣</div>
 
         <button class="adv4-building-badge" id="adv4-building-badge" type="button" aria-live="polite"></button>
-        <button class="adv4-zone-mission" id="adv4-zone-mission" type="button" aria-label="이 구역의 미니게임 바로 열기"></button>
+        <div class="adv4-zone-missions" id="adv4-zone-missions">
+          <button class="adv4-zone-mission" id="adv4-zone-mission" type="button" aria-label="이 구역의 미니게임 바로 열기"></button>
+          <button class="adv4-zone-mission" id="adv4-zone-mission-2" type="button" aria-label="이 구역의 다른 미니게임 바로 열기"></button>
+        </div>
+        <button class="adv4-near-act" id="adv4-near-act" type="button" aria-label="공룡에게 빵빵 인사하기" aria-hidden="true"><span class="na-emoji" aria-hidden="true">🦕</span><b>빵빵!</b></button>
+        <div class="adv4-guide" id="adv4-guide" aria-hidden="true"><span class="g-finger" aria-hidden="true">👆</span><span class="g-ring" aria-hidden="true"></span><span class="g-word">콕!</span></div>
 
         <div class="adv-buttons-left" aria-label="좌우 회전·점프 버튼">
           <button class="adv-round adv-turn" id="adv4-left" type="button" aria-label="왼쪽으로 회전"><span aria-hidden="true">◀</span></button>
           <button class="adv-round adv-turn" id="adv4-right" type="button" aria-label="오른쪽으로 회전"><span aria-hidden="true">▶</span></button>
-          <button class="adv4-jump" id="adv4-jump" type="button" aria-label="점프"><span class="adv4-jump-icon" aria-hidden="true">${JUMP_CAR_SVG}</span><b>점프!</b></button>
+          <button class="adv4-jump adv6-manual-only" id="adv4-jump" type="button" aria-label="점프"><span class="adv4-jump-icon" aria-hidden="true">${JUMP_CAR_SVG}</span><b>점프!</b></button>
         </div>
-        <div class="adv-buttons-right" aria-label="전진 후진 경적 버튼">
+        <div class="adv-buttons-right adv6-manual-only" aria-label="전진 후진 경적 버튼">
           <div class="adv-pad-col">
             <button class="adv-round adv-fwd" id="adv4-forward" type="button" aria-label="앞으로 가기"><span aria-hidden="true">▲</span></button>
             <button class="adv-round adv-back" id="adv4-backward" type="button" aria-label="뒤로 가기"><span aria-hidden="true">▼</span></button>
@@ -331,8 +413,9 @@ export async function mountAdventureV6(root, ctx) {
         </div>
 
         <div class="adv4-book-overlay" id="adv4-book-overlay" aria-hidden="true">
-          <div class="adv4-book-card" role="dialog" aria-label="공룡 탐험 스티커 도감">
-            <h3>📖 도감</h3>
+          <div class="adv4-book-card" role="dialog" aria-label="공룡섬 탐험 모음">
+            <h3>🏆 탐험</h3>
+            <div class="adv4-bk-tally" id="adv4-bk-tally"></div>
             <div class="adv4-book-sub" id="adv4-book-sub"></div>
             <div class="adv4-book-crown locked" id="adv4-book-crown"></div>
             <div id="adv4-book-body"></div>
@@ -371,19 +454,25 @@ export async function mountAdventureV6(root, ctx) {
   const bookSubEl = $('#adv4-book-sub');
   const bookCrownEl = $('#adv4-book-crown');
   const bookBodyEl = $('#adv4-book-body');
+  const bookTallyEl = $('#adv4-bk-tally');
+  const manualBtn = $('#adv4-manual');
+  const nearActBtn = $('#adv4-near-act');
+  const guideEl = $('#adv4-guide');
+  const zoneMissionBtn2 = $('#adv4-zone-mission-2');
 
   // v5.1: GAME 01 공룡 색칠나라에서 완성한 색칠 공룡(IndexedDB dinos 저장본) → 공룡섬 전시대
+  // v6.2: 팝업 '🎨 내 공룡 x/30' 은 전시대 6마리 제한과 별개로 실제 완성 수 전체(coloredAll)를 씁니다.
   const dinoKo = {};
   for (const d of DINOS) dinoKo[d.id] = d.ko;
-  let coloredDinos = [];
+  let coloredAll = [];
   try {
     const recs = (await ctx.storage.getAllDinos()) || {};
-    coloredDinos = Object.values(recs)
+    coloredAll = Object.values(recs)
       .filter((r) => r && r.completed && typeof r.completedPng === 'string' && r.completedPng.indexOf('data:image') === 0)
       .sort((a, b) => (Number(b.completedAt) || 0) - (Number(a.completedAt) || 0))
-      .slice(0, EXHIBIT_MAX)
       .map((r) => ({ id: r.id, name: dinoKo[r.id] || r.id, png: r.completedPng, colors: Array.isArray(r.colors) ? r.colors : [], completedAt: Number(r.completedAt) || 0 }));
-  } catch (err) { coloredDinos = []; }
+  } catch (err) { coloredAll = []; }
+  const coloredDinos = coloredAll.slice(0, EXHIBIT_MAX);
 
   const timers = new Set();
   const later = (fn, ms) => {
@@ -400,6 +489,7 @@ export async function mountAdventureV6(root, ctx) {
   let winUpHandler = null;
   let winBlurHandler = null;
   let visHandler = null;
+  let guideKeyUpHandler = null;
   let badgeBuildingId = null;
   let badgeHideTimer = null;
   let celebrateHideTimer = null;
@@ -495,11 +585,11 @@ export async function mountAdventureV6(root, ctx) {
         return `<div class="adv4-bk-cell${got ? ' got' : ''}" data-mission="${m.id}">
           <span class="c-emoji" aria-hidden="true">${m.emoji}</span>
           <span class="c-name">${escHtml(m.word || m.short)}</span>
-          <span class="c-mark">${got ? '⭐' : '···'}</span>
+          <span class="c-mark">${got ? '✅' : '···'}</span>
         </div>`;
       }).join('');
       return `<div class="adv4-bk-sec" data-game="${g.id}">
-        <h4>${g.emoji} ${escHtml({ rescue: '구조대', build: '건설', versus: '대결', explore: '탐험대' }[g.id] || g.title)} <small>⭐ ${done}/${list.length}</small></h4>
+        <h4>${g.emoji} ${escHtml({ rescue: '구조대', build: '건설', versus: '대결', explore: '탐험대' }[g.id] || g.title)} <small>✅ ${done}/${list.length}</small></h4>
         <div class="adv4-bk-grid">${cells}</div>
       </div>`;
     }).join('');
@@ -511,10 +601,19 @@ export async function mountAdventureV6(root, ctx) {
       const got = hatched.has(e.id);
       return `<div class="adv4-bk-cell${got ? ' got' : ''}" data-egg="${e.id}"><span class="c-emoji" aria-hidden="true">🥚</span><span class="c-name">${escHtml(got ? e.baby : '알')}</span><span class="c-mark">${got ? '톡!' : '···'}</span></div>`;
     }).join('');
-    const coloredCells = coloredDinos.length
-      ? `<div class="adv4-bk-grid colored">${coloredDinos.map((d) => `<div class="adv4-bk-cell got" data-colored="${escHtml(d.id)}"><img src="${escHtml(d.png)}" alt="${escHtml(d.name)}" draggable="false"><span class="c-name">🎨 ${escHtml(d.name)}</span></div>`).join('')}</div>`
+    // v6.2: 팝업 안에서도 색칠 공룡 숫자는 전체 완성 수(coloredAll) / DINOS.length(30) — 전시대 6마리 제한과 분리
+    const coloredCells = coloredAll.length
+      ? `<div class="adv4-bk-grid colored">${coloredAll.map((d) => `<div class="adv4-bk-cell got" data-colored="${escHtml(d.id)}"><img src="${escHtml(d.png)}" alt="${escHtml(d.name)}" draggable="false"><span class="c-name">🎨 ${escHtml(d.name)}</span></div>`).join('')}</div>`
       : `<div class="adv4-bk-empty">🎨 없음</div>`;
-    bookSubEl.textContent = `🎮 ${starsDone}/${MISSION_TOTAL} · ⭐ ${st.starsCollected}/${STAR_TOTAL} · 🥚 ${st.eggsHatched}/${EGGS.length} · 🎨 ${coloredDinos.length}`;
+    const totalGot = starsDone + st.starsCollected + st.eggsHatched;
+    if (bookTallyEl) {
+      bookTallyEl.innerHTML = `
+        <span class="adv4-bk-pill m" data-tally="missions">🎮 미션 <b>${starsDone}/${MISSION_TOTAL}</b></span>
+        <span class="adv4-bk-pill s" data-tally="stars">⭐ 별 <b>${st.starsCollected}/${STAR_TOTAL}</b></span>
+        <span class="adv4-bk-pill e" data-tally="eggs">🥚 알 <b>${st.eggsHatched}/${EGGS.length}</b></span>
+        <span class="adv4-bk-pill c" data-tally="colored">🎨 내 공룡 <b>${coloredAll.length}/${DINOS.length}</b></span>`;
+    }
+    bookSubEl.textContent = `🏆 모은 것 ${totalGot}/${MISSION_TOTAL + STAR_TOTAL + EGGS.length} · 🗺️ 구역 ${st.visitedZones.length}/${ZONE_TOTAL}`;
     if (starsDone >= MISSION_TOTAL) {
       bookCrownEl.className = 'adv4-book-crown';
       bookCrownEl.textContent = '👑 황금 왕관!';
@@ -522,11 +621,11 @@ export async function mountAdventureV6(root, ctx) {
       bookCrownEl.className = 'adv4-book-crown locked';
       bookCrownEl.textContent = `👑 ${starsDone}/${MISSION_TOTAL}`;
     }
-    bookBodyEl.innerHTML = `${missionSecs}
-      <div class="adv4-bk-sec"><h4>⭐ 별 <small>${st.starsCollected}/${STAR_TOTAL}</small></h4><div class="adv4-bk-grid stars">${starCells}</div></div>
-      <div class="adv4-bk-sec"><h4>🥚 알 <small>${st.eggsHatched}/${EGGS.length}</small></h4><div class="adv4-bk-grid eggs">${eggCells}</div></div>
-      <div class="adv4-bk-sec"><h4>🎨 내 공룡 <small>${coloredDinos.length}</small></h4>${coloredCells}</div>`;
-    if (bookCountEl) bookCountEl.textContent = `${starsDone + st.starsCollected + st.eggsHatched}/${MISSION_TOTAL + STAR_TOTAL + EGGS.length}`;
+    bookBodyEl.innerHTML = `<div class="adv4-bk-sec" data-sec="missions"><h4>🎮 미션 <small>${starsDone}/${MISSION_TOTAL}</small></h4>${missionSecs}</div>
+      <div class="adv4-bk-sec" data-sec="stars"><h4>⭐ 별 <small>${st.starsCollected}/${STAR_TOTAL}</small></h4><div class="adv4-bk-grid stars">${starCells}</div></div>
+      <div class="adv4-bk-sec" data-sec="eggs"><h4>🥚 알 <small>${st.eggsHatched}/${EGGS.length}</small></h4><div class="adv4-bk-grid eggs">${eggCells}</div></div>
+      <div class="adv4-bk-sec" data-sec="colored"><h4>🎨 내 공룡 <small>${coloredAll.length}/${DINOS.length}</small></h4>${coloredCells}</div>`;
+    if (bookCountEl) bookCountEl.textContent = `${totalGot}/${MISSION_TOTAL + STAR_TOTAL + EGGS.length}`;
   }
   function openBook() { if (!engine) return; bookShown = true; renderBook(); bookOverlayEl.classList.add('show'); bookOverlayEl.setAttribute('aria-hidden', 'false'); }
   function closeBook() { bookShown = false; bookOverlayEl.classList.remove('show'); bookOverlayEl.setAttribute('aria-hidden', 'true'); }
@@ -557,6 +656,8 @@ export async function mountAdventureV6(root, ctx) {
   const missionsStarsEl = $('#adv4-missions-stars');
   const zoneMissionBtn = $('#adv4-zone-mission');
   let zoneMissionGame = null;
+  let zoneMissionGame2 = null;
+  let zoneMissionKey = "";
   const updateMissionStarBadge = () => {
     if (!hub) return;
     const n = starTotal(hub.state);
@@ -587,6 +688,10 @@ export async function mountAdventureV6(root, ctx) {
     zoneMissionBtn.addEventListener('click', () => {
       playTick();
       if (hub && zoneMissionGame) hub.open(zoneMissionGame);
+    });
+    zoneMissionBtn2.addEventListener('click', () => {
+      playTick();
+      if (hub && zoneMissionGame2) hub.open(zoneMissionGame2);
     });
   } catch (err) {
     console.error('[minigames] 미니게임 허브를 만들지 못했어요', err);
@@ -687,6 +792,60 @@ export async function mountAdventureV6(root, ctx) {
     if (engine.paradeT > 0 && engine.lastParade) later(showCrownReward, 450);
     updateBookCount();
 
+    // ---- v6.2: 탭-투-무브(기본) ↔ 수동 조작 토글 · 첫 진입 1회 손가락 탭 안내 · 공룡 가까이 상호작용 버튼 ----
+    let manual = false;
+    try { manual = localStorage.getItem(MANUAL_KEY) === '1'; } catch (_) { /* noop */ }
+    if (manual) engine.setAutoMode(false);
+    let guideShown = false;
+    let nearActShown = false;
+    const hideGuide = () => {
+      if (!guideShown) return;
+      guideShown = false;
+      guideEl.classList.remove('show');
+      guideEl.setAttribute('aria-hidden', 'true');
+      try { localStorage.setItem(GUIDE_KEY, '1'); } catch (_) { /* noop */ }
+    };
+    function applyModeUI() {
+      stageEl.classList.toggle('simple', !manual);
+      stageEl.dataset.mode = manual ? 'manual' : 'tap';
+      if (manualBtn) {
+        manualBtn.classList.toggle('on', manual);
+        manualBtn.setAttribute('aria-pressed', String(manual));
+        manualBtn.textContent = manual ? '🕹️ 수동 ✓' : '🕹️ 수동';
+      }
+      if (manual) {
+        nearActShown = false;
+        nearActBtn.classList.remove('show');
+        nearActBtn.setAttribute('aria-hidden', 'true');
+      }
+    }
+    applyModeUI();
+    let guideDone = false;
+    try { guideDone = localStorage.getItem(GUIDE_KEY) === '1'; } catch (_) { /* noop */ }
+    if (!manual && !guideDone) {
+      guideShown = true;
+      guideEl.classList.add('show');
+      guideEl.setAttribute('aria-hidden', 'false');
+    }
+    if (manualBtn) manualBtn.addEventListener('click', () => {
+      playTick();
+      manual = !manual;
+      try { localStorage.setItem(MANUAL_KEY, manual ? '1' : '0'); } catch (_) { /* noop */ }
+      engine.setAutoMode(!manual);
+      applyModeUI();
+      if (!manual) hideGuide();
+      showToast(manual ? '🕹️ 수동 조작' : '👆 콕 하면 가요!', 1400);
+    });
+    nearActBtn.addEventListener('pointerdown', () => { if (engine) engine.unlockAudio(); hideGuide(); });
+    nearActBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (engine) { engine.unlockAudio(); engine.horn(); }
+    });
+    // 지면을 콕 탭하면 첫 안내는 즉시 사라짐
+    canvas.addEventListener('pointerdown', () => hideGuide(), { passive: true });
+    guideKeyUpHandler = (e) => { if (e && typeof e.key === 'string' && (e.key.startsWith('Arrow') || e.key === ' ' || /^[wasdWASDhHjJ]$/.test(e.key))) hideGuide(); };
+    window.addEventListener('keydown', guideKeyUpHandler);
+
     // ---- 누르고 있는 동안 움직이는 버튼 (pointerId별 Set + setPointerCapture 멀티터치) ----
     const holdInputs = [];
     const bindHold = (el, which) => {
@@ -698,6 +857,7 @@ export async function mountAdventureV6(root, ctx) {
       };
       const down = (e) => {
         if (e && e.cancelable) e.preventDefault();
+        hideGuide();
         const id = (e && e.pointerId != null) ? e.pointerId : 0;
         activeIds.add(id);
         try { if (el.setPointerCapture && e && e.pointerId != null) el.setPointerCapture(e.pointerId); } catch (_) { /* 합성 이벤트 */ }
@@ -733,6 +893,7 @@ export async function mountAdventureV6(root, ctx) {
     };
     jumpBtn.addEventListener('pointerdown', (e) => {
       if (e && e.cancelable) e.preventDefault();
+      hideGuide();
       const id = (e && e.pointerId != null) ? e.pointerId : 0;
       jumpIds.add(id);
       try { if (jumpBtn.setPointerCapture && e && e.pointerId != null) jumpBtn.setPointerCapture(e.pointerId); } catch (_) { /* 합성 이벤트 */ }
@@ -832,19 +993,39 @@ export async function mountAdventureV6(root, ctx) {
         zoneNameEl.textContent = z.name;
       }
       // v6: 구역에 들어가면 그 구역의 미니게임 바로 열기 배지 (v6 전용 구역→게임 매핑)
-      const gid = V6_ZONE_GAME[z.id] || null;
-      if (gid !== zoneMissionGame) {
-        zoneMissionGame = gid;
-        if (gid) {
+      // v6.2: 한 구역에 배지 2개까지 — 캠프·구조대는 🚨 구조대 + 🏗️ 건설(B) 배지
+      const games = zoneGames(z.id);
+      const gkey = games.join(',');
+      if (gkey !== zoneMissionKey) {
+        zoneMissionKey = gkey;
+        zoneMissionGame = games[0] || null;
+        zoneMissionGame2 = games[1] || null;
+        const zlabel = (gid) => {
           const g = gameDef(gid);
-          zoneMissionBtn.innerHTML = `${g.emoji} ${({ rescue: '구조대', build: '건설', versus: '대결', explore: '탐험대' }[g.id]) || g.title} 🎮`;
-          zoneMissionBtn.classList.add('show');
-        } else {
-          zoneMissionBtn.classList.remove('show');
+          return `${g.emoji} ${({ rescue: '구조대', build: '건설', versus: '대결', explore: '탐험대' }[g.id]) || g.title} 🎮`;
+        };
+        if (zoneMissionGame) { zoneMissionBtn.innerHTML = zlabel(zoneMissionGame); zoneMissionBtn.classList.add('show'); }
+        else zoneMissionBtn.classList.remove('show');
+        if (zoneMissionGame2) { zoneMissionBtn2.innerHTML = zlabel(zoneMissionGame2); zoneMissionBtn2.classList.add('show'); }
+        else zoneMissionBtn2.classList.remove('show');
+      }
+      // v6.2: 첫 진입 안내는 아무 입력(탭·버튼·키보드)이나 들어오면 즉시 사라짐
+      if (guideShown && (engine.getState().v6.auto.taps > 0 || engine.autoPath)) hideGuide();
+      // v6.2: 공룡 가까이 갔을 때만 큰 상호작용(빵빵!) 버튼 1개 노출 (원터치 모드)
+      if (!manual) {
+        const cc = engine.car;
+        let near = false;
+        for (const d of engine.dinos) {
+          if (Math.hypot(cc.x - d.x, cc.z - d.z) < NEAR_DINO_SHOW) { near = true; break; }
+        }
+        if (near !== nearActShown) {
+          nearActShown = near;
+          nearActBtn.classList.toggle('show', near);
+          nearActBtn.setAttribute('aria-hidden', String(!near));
         }
       }
       updateBookCount();
-      if (bookShown) { /* 도감을 열어 둔 동안에는 수치만 살짝 갱신 */ }
+      if (bookShown) { /* 탐험 팝업을 열어 둔 동안에는 수치만 살짝 갱신 */ }
     }, 140);
     stageEl.classList.add('running');
     {
@@ -867,6 +1048,7 @@ export async function mountAdventureV6(root, ctx) {
     }
     if (winBlurHandler) { window.removeEventListener('blur', winBlurHandler); winBlurHandler = null; }
     if (visHandler) { document.removeEventListener('visibilitychange', visHandler); visHandler = null; }
+    if (guideKeyUpHandler) { window.removeEventListener('keydown', guideKeyUpHandler); guideKeyUpHandler = null; }
     if (engine) {
       const old = engine;
       engine = null;
