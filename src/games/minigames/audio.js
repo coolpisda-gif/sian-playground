@@ -3,6 +3,8 @@
 //   - 자동재생 제한(play() 거부) · 파일 없음/오프라인(onerror) · speechSynthesis 없음 모두 조용히 안전 폴백(오류·콘솔 경고 없음).
 const AUDIO_DIR = './assets/audio/';
 const VOICE_DIR = './assets/v51/voice/';
+// v5.2: 19개 미션 안내 음성 (미션 카드 탭 순간 1회 재생 · 🔊 다시 듣기 공용)
+const MISSION_VOICE_DIR = './assets/v52/voice/';
 
 let audioCtx = null;
 let muted = false;
@@ -58,7 +60,8 @@ function speakSynth(text) {
 export function getLastVoiceInfo() { return lastVoiceInfo; }
 
 // v5.1: 짧은 안내 MP3 재생 — 실패(자동재생 제한·오프라인·파일 없음)하면 조용히 TTS 폴백
-export function playVoiceKey(key, fallbackText = '') {
+// v5.2: dir 인자로 미션 음성 폴더(assets/v52/voice)도 같은 Audio 객체를 재사용해 재생합니다.
+export function playVoiceKey(key, fallbackText = '', dir = VOICE_DIR) {
   if (muted || !key) return { spoken: false, source: muted ? 'muted' : 'none' };
   try {
     if (!currentAudio) {
@@ -73,7 +76,7 @@ export function playVoiceKey(key, fallbackText = '') {
       lastVoiceInfo = { key, source: 'fallback-error', spoken: false };
       if (fallbackText) { const r = speakSynth(fallbackText); lastVoiceInfo = Object.assign({ key, fallback: r }, lastVoiceInfo); }
     };
-    el.src = VOICE_DIR + key + '.mp3';
+    el.src = dir + key + '.mp3';
     try { el.currentTime = 0; } catch (_) { /* noop */ }
     const res = { spoken: true, source: 'mp3', key };
     lastVoiceInfo = res;
@@ -92,6 +95,16 @@ export function playVoiceKey(key, fallbackText = '') {
     if (fallbackText) { const r = speakSynth(fallbackText); return Object.assign({ key, fallback: r }, lastVoiceInfo); }
     return lastVoiceInfo;
   }
+}
+
+// v5.2: 미션 안내 음성(assets/v52/voice/mission_<ID>.mp3) 재생.
+//   - 미션 카드를 탭하는 순간(사용자 제스처 안) 호출 → Android 자동재생 차단을 우회합니다.
+//   - 같은 Audio 객체를 재사용하고, 재생 거부/파일 없음/TTS 없음 모두 예외 없이 안전하게 무시합니다.
+export function playMissionVoice(id, fallbackText = '') {
+  if (muted || !id) return { spoken: false, source: muted ? 'muted' : 'none' };
+  stopVoice();
+  lastSpeakAt = Date.now();
+  return playVoiceKey('mission_' + id, fallbackText, MISSION_VOICE_DIR);
 }
 
 // 음성 안내: voiceKey(새 짧은 안내 MP3) → mp3Key(기존 MP3) → ko-KR TTS 순서로 시도.

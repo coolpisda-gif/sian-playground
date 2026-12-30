@@ -566,7 +566,9 @@ export async function mountRacer(root, ctx) {
     racer.lastCar = selectedCar;
     racer.lastCourse = selectedCourse;
     const beforeStars = Number(meta.stars) || 0;
-    let total = beforeStars + earned;
+    // v5.2: 이미 받은 별(같은 코스 최고 기록까지)은 다시 지급하지 않습니다 — 새로 늘어난 별만 합산(중복 지급 0)
+    const gain = Math.max(0, earned - prevBest);
+    let total = beforeStars + gain;
     try {
       const next = await ctx.storage.updateMeta({ stars: total, racer });
       total = next.stars;

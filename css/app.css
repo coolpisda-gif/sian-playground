@@ -224,7 +224,7 @@ img { -webkit-user-drag: none; }
   background: #fff;
 }
 .card-title { margin: 0; font-size: clamp(20px, 2.3vw, 30px); font-weight: 900; color: #5a3a1e; line-height: 1.15; word-break: keep-all; }
-.card-desc { margin: 0; font-size: clamp(13px, 1.3vw, 17px); color: #8a7a66; font-weight: 600; word-break: keep-all; }
+.card-desc { margin: 0; font-size: clamp(17px, 1.75vw, 25px); color: #c06a14; font-weight: 900; letter-spacing: -.02em; word-break: keep-all; }
 .card-cta {
   margin-top: 4px;
   align-self: flex-start;
@@ -1241,7 +1241,7 @@ img { -webkit-user-drag: none; }
 @media (max-width: 900px) {
   .screen-title, .brand-title { font-size: 18px; }
   .game-card .card-title { font-size: 16px; }
-  .game-card .card-desc { font-size: 11px; }
+  .game-card .card-desc { font-size: 14px; }
   .dino-ko, .gallery-name { font-size: 11px; }
   .dino-card .badge { font-size: 9px; }
   .dino-en { display: none; }
@@ -1259,22 +1259,23 @@ img { -webkit-user-drag: none; }
 
 /* ============================================================
    GAME 03. 꼬마 자동차 레이서 (v2.0 — 3D 레이서)
+   v5.2: 선택 화면 — 빈 공간을 줄이고 차·코스 그림을 크게 (3:2 원본에 맞춘 5:4 박스 + 살짝 확대)
    ============================================================ */
-.racer-select-screen { gap: 8px; }
+.racer-select-screen { gap: 6px; padding-left: calc(10px + env(safe-area-inset-left, 0px)); padding-right: calc(10px + env(safe-area-inset-right, 0px)); }
 
 .racer-title { display: flex; align-items: center; gap: 8px; }
 
 /* ---------- 고르기 화면 ---------- */
 .racer-select {
   flex: 1; min-height: 0;
-  display: flex; flex-direction: column; justify-content: center;
-  gap: clamp(8px, 1.2vh, 16px);
-  padding: 0 2px;
+  display: flex; flex-direction: column; justify-content: space-evenly;
+  gap: clamp(6px, 1.4vh, 14px);
+  padding: 0 0;
 }
-.racer-sec { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.racer-sec { display: flex; flex-direction: column; gap: 5px; min-height: 0; }
 .racer-sec-title {
   margin: 0; display: flex; align-items: center; gap: 9px;
-  font-size: clamp(16px, 1.65vw, 23px); font-weight: 900; color: #5a3a1e;
+  font-size: clamp(15px, 1.55vw, 22px); font-weight: 900; color: #5a3a1e;
 }
 .step-no {
   width: 28px; height: 28px; border-radius: 50%;
@@ -1305,25 +1306,25 @@ img { -webkit-user-drag: none; }
 }
 .rc-art {
   position: relative; display: block; width: 100%;
-  aspect-ratio: 16 / 10; overflow: hidden; background: #ffeccc;
+  aspect-ratio: 1 / 1; overflow: hidden; background: #ffeccc;
 }
-.rc-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rc-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 58%; display: block; transform: scale(1.06); }
 .rc-badge {
   position: absolute; top: 6px; left: 6px;
-  width: 30px; height: 30px; border-radius: 50%;
+  width: 34px; height: 34px; border-radius: 50%;
   background: rgba(255, 255, 255, .94);
   display: flex; align-items: center; justify-content: center;
-  font-size: 17px; box-shadow: 0 2px 5px rgba(0, 0, 0, .16);
+  font-size: 19px; box-shadow: 0 2px 5px rgba(0, 0, 0, .16);
 }
 .racer-card.selected .rc-badge { background: #ff9500; }
 .rc-name {
-  margin-top: 6px; padding: 0 4px;
-  font-size: clamp(13px, 1.25vw, 17px); font-weight: 900; color: #5a3a1e;
-  line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-top: 5px; padding: 0 4px;
+  font-size: clamp(14px, 1.4vw, 19px); font-weight: 900; color: #5a3a1e;
+  line-height: 1.14; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .rc-desc {
   padding: 0 4px;
-  font-size: clamp(10px, 0.95vw, 13px); font-weight: 600; color: #9a8a76;
+  font-size: clamp(10px, 0.95vw, 13px); font-weight: 700; color: #a08c76;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .racer-foot {
@@ -1655,10 +1656,16 @@ button.rh-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(120
 }
 
 @media (max-height: 640px) {
-  .racer-sec-title { font-size: 15px; }
-  .step-no { width: 24px; height: 24px; font-size: 14px; }
+  .racer-sec-title { font-size: 14px; }
+  .step-no { width: 22px; height: 22px; font-size: 13px; }
   .racer-go { font-size: 22px; padding: 7px 34px; }
   .rc-desc { display: none; }
+  /* v5.2: 낮은 가로 화면(800×480 등)에서는 그림 비율을 4:3 으로 줄여 두 줄이 겹치지 않게 */
+  .rc-art { aspect-ratio: 4 / 3; }
+  .rc-art img { transform: scale(1.04); }
+  .rc-name { font-size: 13px; margin-top: 3px; }
+  .racer-select { gap: 4px; }
+  .racer-sec { gap: 3px; }
 }
 
 /* ============================================================

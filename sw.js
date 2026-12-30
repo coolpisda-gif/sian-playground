@@ -1,6 +1,6 @@
 // 시안이의 꼬마 놀이터 — Service Worker (자동 생성: scripts/build_sw.py)
 // 완전 오프라인: 모든 HTML/CSS/JS/이미지/음성을 미리 캐시하고 캐시 우선으로 응답합니다.
-const VERSION = 'v0297f9038a';
+const VERSION = 'v493279dc62';
 const CACHE_NAME = 'sian-playground-' + VERSION;
 const PRECACHE = [
   "./",
@@ -278,6 +278,25 @@ const PRECACHE = [
   "./assets/v51/voice/mg_exhibit.mp3",
   "./assets/v51/voice/mg_hub_enter.mp3",
   "./assets/v51/voice/mg_retry.mp3",
+  "./assets/v52/voice/mission_A-1.mp3",
+  "./assets/v52/voice/mission_A-2.mp3",
+  "./assets/v52/voice/mission_A-3.mp3",
+  "./assets/v52/voice/mission_A-4.mp3",
+  "./assets/v52/voice/mission_A-5.mp3",
+  "./assets/v52/voice/mission_B-1.mp3",
+  "./assets/v52/voice/mission_B-2.mp3",
+  "./assets/v52/voice/mission_B-3.mp3",
+  "./assets/v52/voice/mission_B-4.mp3",
+  "./assets/v52/voice/mission_B-5.mp3",
+  "./assets/v52/voice/mission_C-1.mp3",
+  "./assets/v52/voice/mission_C-2.mp3",
+  "./assets/v52/voice/mission_C-3.mp3",
+  "./assets/v52/voice/mission_C-4.mp3",
+  "./assets/v52/voice/mission_D-1.mp3",
+  "./assets/v52/voice/mission_D-2.mp3",
+  "./assets/v52/voice/mission_D-3.mp3",
+  "./assets/v52/voice/mission_D-4.mp3",
+  "./assets/v52/voice/mission_D-5.mp3",
   "./css/app.css",
   "./manifest.json",
   "./src/core/audio.js",

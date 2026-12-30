@@ -331,12 +331,12 @@ export async function mountAdventureV4(root, ctx) {
 
         <div class="adv4-book-overlay" id="adv4-book-overlay" aria-hidden="true">
           <div class="adv4-book-card" role="dialog" aria-label="공룡 탐험 스티커 도감">
-            <h3>📖 공룡 탐험 스티커 도감</h3>
+            <h3>📖 도감</h3>
             <div class="adv4-book-sub" id="adv4-book-sub"></div>
             <div class="adv4-book-crown locked" id="adv4-book-crown"></div>
             <div id="adv4-book-body"></div>
             <div class="adv4-book-btns">
-              <button id="adv4-book-coloring" class="adv4-bk-close adv4-bk-coloring" type="button">🎨 색칠나라 가기</button>
+              <button id="adv4-book-coloring" class="adv4-bk-close adv4-bk-coloring" type="button">🎨 색칠</button>
               <button id="adv4-book-close" class="adv4-bk-close" type="button">닫기 ✕</button>
             </div>
           </div>
@@ -492,9 +492,8 @@ export async function mountAdventureV4(root, ctx) {
       const cells = list.map((m) => {
         const got = !!(mg.stars && mg.stars[m.id]);
         return `<div class="adv4-bk-cell${got ? ' got' : ''}" data-mission="${m.id}">
-          <span class="c-id">${m.id}</span>
           <span class="c-emoji" aria-hidden="true">${m.emoji}</span>
-          <span class="c-name">${escHtml(m.short)}</span>
+          <span class="c-name">${escHtml(m.word || m.short)}</span>
           <span class="c-mark">${got ? '⭐ 완성!' : '···'}</span>
         </div>`;
       }).join('');
@@ -513,7 +512,7 @@ export async function mountAdventureV4(root, ctx) {
     }).join('');
     const coloredCells = coloredDinos.length
       ? `<div class="adv4-bk-grid colored">${coloredDinos.map((d) => `<div class="adv4-bk-cell got" data-colored="${escHtml(d.id)}"><img src="${escHtml(d.png)}" alt="${escHtml(d.name)}" draggable="false"><span class="c-name">🎨 ${escHtml(d.name)}</span></div>`).join('')}</div>`
-      : `<div class="adv4-bk-empty">🎨 아직 색칠한 공룡이 없어요! <b>공룡 색칠나라</b>에서 공룡을 칠하면 이 도감과 공룡섬 전시대에 짠하고 나타나요!</div>`;
+      : `<div class="adv4-bk-empty">🎨 색칠한 공룡 없어요!</div>`;
     bookSubEl.textContent = `미션 ${starsDone}/${MISSION_TOTAL} · 별 ${st.starsCollected}/${STAR_TOTAL} · 숨은 알 ${st.eggsHatched}/${EGGS.length} · 색칠한 공룡 ${coloredDinos.length}마리`;
     if (starsDone >= MISSION_TOTAL) {
       bookCrownEl.className = 'adv4-book-crown';

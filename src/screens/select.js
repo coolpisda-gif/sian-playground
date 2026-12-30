@@ -4,8 +4,9 @@ import { escapeHtml } from '../core/ui.js';
 import { parentButtonHTML, bindParentButton } from '../core/parent.js';
 import { playTick } from '../core/audio.js';
 
-// 화면을 오갔다 와도 마지막으로 고른 카테고리를 기억
-let activeCategory = 'all';
+// v5.2: 필터 상태는 화면을 새로 열 때마다 '전체'로 시작합니다.
+// (v5.1.1까지는 모듈 변수에 마지막 필터가 남아, 예: '하늘·바다'로 보고 색칠 화면에 다녀오면
+//  재진입 때 30종 중 4종만 남고 나머지 26종이 사라진 것처럼 보였습니다 — 저장 상태와 1:1 일치하도록 초기화)
 
 // v5.1.1: 썸네일 로딩/실패 플레이스홀더 (큰 그림 실루엣 + 2~4글자 짧은 단어 — 시안이는 한글 문장을 읽지 않아요)
 const THUMB_PLACEHOLDER = `
@@ -21,6 +22,7 @@ const THUMB_PLACEHOLDER = `
   </span>`;
 
 export async function mountSelect(root, ctx) {
+  let activeCategory = 'all'; // 매 진입마다 전체(30종)부터 — 저장된 기록과 1:1
   await ctx.storage.reloadMeta().catch(() => {});
   const meta = ctx.storage.getMeta();
   const records = await ctx.storage.getAllDinos();
@@ -60,7 +62,6 @@ export async function mountSelect(root, ctx) {
           <h3 class="dino-ko">${escapeHtml(d.ko)}</h3>
           <div class="dino-sub">
             <span class="badge badge-${d.badge.type}">${d.badge.emoji} ${d.badge.label}</span>
-            <span class="dino-en">${escapeHtml(d.en)}</span>
           </div>
         </div>
       </button>`;
@@ -69,8 +70,8 @@ export async function mountSelect(root, ctx) {
   root.innerHTML = `
     <div class="screen select-screen">
       <header class="topbar">
-        <button class="icon-btn" id="sel-back" type="button">← 처음으로</button>
-        <h1 class="screen-title">🦖 어떤 공룡을 색칠할까?</h1>
+        <button class="icon-btn" id="sel-back" type="button">← 홈</button>
+        <h1 class="screen-title">🦖 고르기</h1>
         <div class="topbar-right">
           <button class="pill gallery-pill" id="sel-gallery" type="button" aria-label="내 공룡 도감 열기">
             <span class="pill-star" aria-hidden="true">⭐</span><b>${meta.stars}</b>

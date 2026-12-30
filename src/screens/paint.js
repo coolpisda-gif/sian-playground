@@ -7,6 +7,8 @@ import { parentButtonHTML, bindParentButton } from '../core/parent.js';
 
 const FIRST_STARS = 3;
 const AGAIN_STARS = 1;
+// v5.2: 아이 화면 표시용 짧은 붓 크기 이름 (data.js 원본 name 은 그대로 · aria-label 에 유지)
+const SIZE_LABEL = { thin: '가늘게', normal: '보통', thick: '굵게', xl: '왕굵게' };
 
 function template(dino) {
   const swatches = PALETTE.map(
@@ -17,7 +19,7 @@ function template(dino) {
   const sizes = BRUSH_SIZES.map(
     (s) =>
       `<button class="size-btn" type="button" data-size="${s.width}" data-sid="${s.id}" title="${s.name}" aria-label="붓 크기 ${s.name}" aria-pressed="false" style="--d:${s.dot}">
-         <span class="size-dot"></span><span class="size-label">${s.name}</span>
+         <span class="size-dot"></span><span class="size-label">${SIZE_LABEL[s.id] || s.name}</span>
        </button>`
   ).join('');
 
@@ -25,9 +27,9 @@ function template(dino) {
     <div class="screen paint-screen" data-dino="${dino.id}">
       <header class="topbar paint-top">
         <div class="pt-left">
-          <button class="icon-btn pt-back" id="pt-back" type="button" aria-label="공룡 고르기로 돌아가기">← <span class="pt-label">공룡 고르기</span></button>
-          <button class="pt-btn" id="btn-undo" type="button" disabled title="실행 취소"><span class="pt-ico" aria-hidden="true">↶</span><span class="pt-label">실행 취소</span></button>
-          <button class="pt-btn" id="btn-clear" type="button" title="전체 지우기"><span class="pt-ico" aria-hidden="true">🗑️</span><span class="pt-label">전체 지우기</span></button>
+          <button class="icon-btn pt-back" id="pt-back" type="button" aria-label="공룡 고르기로 돌아가기">← <span class="pt-label">고르기</span></button>
+          <button class="pt-btn" id="btn-undo" type="button" disabled title="실행 취소"><span class="pt-ico" aria-hidden="true">↶</span><span class="pt-label">취소</span></button>
+          <button class="pt-btn" id="btn-clear" type="button" title="전체 지우기"><span class="pt-ico" aria-hidden="true">🗑️</span><span class="pt-label">지우기</span></button>
         </div>
         <div class="pt-center">
           <span class="ko-name">${escapeHtml(dino.ko)}</span>
@@ -39,8 +41,8 @@ function template(dino) {
           </div>
         </div>
         <div class="pt-right">
-          <span class="save-chip" id="save-chip">💾 자동 저장</span>
-          <button class="pt-btn" id="btn-hint" type="button" aria-pressed="false" title="진짜 색깔 힌트"><span class="pt-ico" aria-hidden="true">🖼️</span><span class="pt-label">진짜 색깔</span></button>
+          <span class="save-chip" id="save-chip">💾 저장</span>
+          <button class="pt-btn" id="btn-hint" type="button" aria-pressed="false" title="진짜 색깔 힌트"><span class="pt-ico" aria-hidden="true">🖼️</span><span class="pt-label">힌트</span></button>
           <button class="complete-btn" id="btn-complete" type="button"><span class="complete-star" aria-hidden="true">⭐</span> 완성!</button>
           ${parentButtonHTML()}
         </div>
@@ -49,10 +51,10 @@ function template(dino) {
       <main class="paint-main">
         <aside class="rail rail-left" aria-label="색칠 도구">
           <div class="rail-tools" role="group" aria-label="그리기 도구">
-            <button class="tool-btn" type="button" data-tool="solid" aria-pressed="true" title="일반 붓"><span class="tool-ico" aria-hidden="true">🖌️</span><span class="tool-name">일반 붓</span></button>
+            <button class="tool-btn" type="button" data-tool="solid" aria-pressed="true" title="일반 붓"><span class="tool-ico" aria-hidden="true">🖌️</span><span class="tool-name">붓</span></button>
             <button class="tool-btn" type="button" data-tool="sparkle" aria-pressed="false" title="반짝이 붓"><span class="tool-ico" aria-hidden="true">✨</span><span class="tool-name">반짝이</span></button>
             <button class="tool-btn" type="button" data-tool="rainbow" aria-pressed="false" title="무지개 붓"><span class="tool-ico" aria-hidden="true">🌈</span><span class="tool-name">무지개</span></button>
-            <button class="tool-btn" type="button" data-tool="bucket" aria-pressed="false" title="톡톡 채우기"><span class="tool-ico" aria-hidden="true">🪣</span><span class="tool-name">톡톡 채우기</span></button>
+            <button class="tool-btn" type="button" data-tool="bucket" aria-pressed="false" title="톡톡 채우기"><span class="tool-ico" aria-hidden="true">🪣</span><span class="tool-name">채우기</span></button>
             <button class="tool-btn" type="button" data-tool="eraser" aria-pressed="false" title="지우개"><span class="tool-ico" aria-hidden="true">🧽</span><span class="tool-name">지우개</span></button>
           </div>
           <div class="rail-divider"></div>
@@ -64,7 +66,7 @@ function template(dino) {
             <canvas id="paint-canvas" width="${SIZE}" height="${SIZE}" aria-label="${escapeHtml(dino.ko)} 색칠 그림판"></canvas>
           </div>
           <aside class="hint-card hidden" id="hint-card" aria-label="실제 공룡 색깔 힌트">
-            <div class="hint-label">진짜 색깔은<br>이렇게 생겼어!</div>
+            <div class="hint-label">진짜 색깔!</div>
             <img src="${dino.colorImg}" alt="${escapeHtml(dino.ko)} 실제 색깔" draggable="false">
             <button class="hint-close" id="hint-close" type="button" aria-label="힌트 닫기">✕</button>
           </aside>
@@ -185,7 +187,7 @@ export async function mountPaint(root, ctx, dinoId) {
     ]);
   } catch (err) {
     console.error('[paint] 그림을 불러오지 못했어요', err);
-    if (!disposed) toast('그림을 불러오지 못했어요. 화면을 다시 열어 주세요.');
+    if (!disposed) toast('불러오기 실패! 다시 열어 주세요.');
     return { destroy() {} };
   }
   if (disposed) return { destroy() {} };
@@ -351,9 +353,9 @@ export async function mountPaint(root, ctx, dinoId) {
           <span class="star-pop">⭐</span> ${first ? `첫 완성 보상 별 ${award}개` : `또 완성해서 별 ${award}개`} · 모은 별 <b>${totalStars}개</b>
         </p>
         <div class="celebrate-actions">
-          <button class="btn-primary" id="cel-download" type="button">⬇️ 그림 저장 (PNG)</button>
-          <button class="btn-secondary" id="cel-gallery" type="button">📖 내 공룡 도감</button>
-          <button class="btn-secondary" id="cel-close" type="button">🎨 계속 놀기</button>
+          <button class="btn-primary" id="cel-download" type="button">⬇️ 저장</button>
+          <button class="btn-secondary" id="cel-gallery" type="button">📖 도감</button>
+          <button class="btn-secondary" id="cel-close" type="button">🎨 계속</button>
         </div>
       </div>`;
     overlayRoot.appendChild(wrap);
@@ -367,10 +369,10 @@ export async function mountPaint(root, ctx, dinoId) {
     wrap.querySelector('#cel-download').addEventListener('click', () => {
       try {
         downloadBlob(dataURLToBlob(completedPng), `시안이의_${dino.ko}.png`);
-        toast('완성한 그림을 저장했어요! ⬇️', 1800);
+        toast('저장! ⬇️', 1800);
       } catch (err) {
         console.error(err);
-        toast('그림 저장에 문제가 생겼어요.');
+        toast('저장 실패!');
       }
     });
     wrap.querySelector('#cel-gallery').addEventListener('click', () => {
@@ -386,7 +388,7 @@ export async function mountPaint(root, ctx, dinoId) {
     if (engine.drawing) return;
     const stats = engine.paintStats(4);
     if (stats.painted === 0) {
-      toast('공룡을 먼저 알록달록 색칠해 볼까? 🎨', 2000);
+      toast('먼저 색칠! 🎨', 2000);
       return;
     }
     completing = true;
@@ -419,7 +421,7 @@ export async function mountPaint(root, ctx, dinoId) {
       showCelebrate({ completedPng, award, totalStars: meta.stars, first });
     } catch (err) {
       console.error('[paint] 완성 저장 실패', err);
-      toast('저장하는 중 문제가 생겼어요. 다시 한 번 눌러 주세요.');
+      toast('저장 실패! 다시!');
     } finally {
       completing = false;
     }

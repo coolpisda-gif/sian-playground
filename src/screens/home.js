@@ -34,7 +34,7 @@ export async function mountHome(root, ctx) {
           </div>
           <div class="card-body">
             <h2 class="card-title">공룡 색칠나라</h2>
-            <p class="card-desc">공룡 30마리를 알록달록 색칠해요!</p>
+            <p class="card-desc">색칠</p>
             <span class="card-cta">▶ 놀러 가기</span>
           </div>
         </button>
@@ -46,7 +46,7 @@ export async function mountHome(root, ctx) {
           </div>
           <div class="card-body">
             <h2 class="card-title">공룡 자동차 대모험</h2>
-            <p class="card-desc">공룡 마을에서 자동차를 몰고 공룡 친구를 만나요!</p>
+            <p class="card-desc">모험</p>
             <span class="card-cta">▶ 놀러 가기</span>
           </div>
         </button>
@@ -58,14 +58,14 @@ export async function mountHome(root, ctx) {
           </div>
           <div class="card-body">
             <h2 class="card-title">꼬마 자동차 레이서</h2>
-            <p class="card-desc">자동차 6종·코스 6종을 골라 쌩쌩 달려요!</p>
+            <p class="card-desc">레이싱</p>
             <span class="card-cta">▶ 놀러 가기</span>
           </div>
         </button>
       </main>
 
       <footer class="home-foot">
-        <span>광고 없음</span><span class="dot">·</span><span>결제 없음</span><span class="dot">·</span><span>인터넷 없이도 놀 수 있어요</span>
+        <span>광고 없음</span><span class="dot">·</span><span>결제 없음</span>
         <button class="update-chip" id="home-update-btn" type="button" title="새 버전 업데이트 확인" aria-label="새 버전 업데이트 확인 (현재 v${escapeHtml(ctx.version || '')})">↻ v${escapeHtml(ctx.version || '')} 업데이트 확인</button>
       </footer>
     </div>`;

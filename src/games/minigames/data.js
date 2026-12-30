@@ -6,6 +6,9 @@ export const ISLAND_ASSET_DIR = './assets/renewal-25d/';
 // v5.1.0: 2D 도형 소품 대체 2.5D 투명 WebP + 만 3세 친화 한국어 음성 안내 (새 폴더 — 기존 에셋 폴더는 그대로)
 export const V51_ASSET_DIR = './assets/v51/';
 export const VOICE_DIR = './assets/v51/voice/';
+// v5.2: 19개 미션 안내 음성 MP3 (무료 speech CLI · 모노 24kHz 32kbps — 파일당 6~14KB)
+export const MISSION_VOICE_DIR = './assets/v52/voice/';
+export function missionVoiceKey(id) { return 'mission_' + id; }
 // 짧고 밝은 한국어 안내 음성 (무료 TTS, 모노 32kbps — 파일당 7~21KB)
 export const VOICE_KEYS = [
   'mg_hub_enter', 'mg_cat_rescue', 'mg_cat_build', 'mg_cat_versus', 'mg_cat_explore',
@@ -25,29 +28,35 @@ export const GAME_DEFS = [
 
 // ---------- 19개 미션 ----------
 // game: rescue=공룡 구조대(5) · build=공룡 마을 건설(5) · versus=공룡 자동차 대결(4) · explore=공룡 탐험대(5)
+// v5.2: 미션 카드 = 큰 그림(pic) + 2~4글자 단어(word) · 음성 안내(voice) 1:1 매핑(lsk8st)
+//   - title/short/goal 은 기존 호환(도감·테스트)용으로 남겨 두고, 아이 화면에는 word + pic 만 보여 줍니다.
+//   - voice 는 lsk8st 매핑에서 실제 조작과 다르던 B-5·C-2·C-3·C-4 4개만 조정했습니다.
+const R25 = './assets/renewal-25d/';
+const MGA = './assets/minigames/';
+const V51 = './assets/v51/';
 export const MISSION_DEFS = [
-  { id: 'A-1', game: 'rescue', num: 1, title: '진흙에 빠진 아기 공룡 구조', short: '진흙 속 아기 공룡 구출', emoji: '🪝', scenes: '🟤🦕', vehicle: 'tow', goal: '견인차로 다가가 고리를 걸고 진흙 밖으로 끌어내요!' },
-  { id: 'A-2', game: 'rescue', num: 2, title: '길 잃은 아기 공룡 찾기', short: '길 잃은 아기 공룡 찾기', emoji: '🔍', scenes: '🌳🔍', vehicle: 'explorer', goal: '숲을 찾아 아기 공룡을 부모에게 데려다줘요!' },
-  { id: 'A-3', game: 'rescue', num: 3, title: '소방차 출동! 불꽃을 꺼요', short: '소방차 물대포 출동', emoji: '💦', scenes: '🚒💦', vehicle: 'fire', goal: '소방차로 다가가 물대포로 불꽃을 모두 꺼요!' },
-  { id: 'A-4', game: 'rescue', num: 4, title: '공룡 병원 데려가기', short: '아픈 공룡 병원 데려가기', emoji: '🏥', scenes: '🏥🩺', vehicle: 'explorer', goal: '아픈 공룡을 태우고 병원에서 치료해 줘요!' },
-  { id: 'A-5', game: 'rescue', num: 5, title: '고장 난 자동차 견인', short: '고장난 자동차 수리', emoji: '🔧', scenes: '🔧🚗', vehicle: 'tow', goal: '멈춘 자동차를 정비소까지 끌고 가 점검해요!' },
+  { id: 'A-1', game: 'rescue', num: 1, word: '구출', emoji: '🪝', pic: MGA + 'veh_tow.webp', voice: '아기 공룡을 진흙에서 구해줘!', title: '진흙에 빠진 아기 공룡 구조', short: '진흙 속 아기 공룡 구출', scenes: '🟤🦕', vehicle: 'tow', goal: '견인차로 다가가 고리를 걸고 진흙 밖으로 끌어내요!' },
+  { id: 'A-2', game: 'rescue', num: 2, word: '찾기', emoji: '🔍', pic: R25 + 'car_f34.webp', voice: '길 잃은 아기 공룡을 찾아봐!', title: '길 잃은 아기 공룡 찾기', short: '길 잃은 아기 공룡 찾기', scenes: '🌳🔍', vehicle: 'explorer', goal: '숲을 찾아 아기 공룡을 부모에게 데려다줘요!' },
+  { id: 'A-3', game: 'rescue', num: 3, word: '물대포', emoji: '💦', pic: MGA + 'veh_fire.webp', voice: '소방차로 불을 꺼줘!', title: '소방차 출동! 불꽃을 꺼요', short: '소방차 물대포 출동', scenes: '🚒💦', vehicle: 'fire', goal: '소방차로 다가가 물대포로 불꽃을 모두 꺼요!' },
+  { id: 'A-4', game: 'rescue', num: 4, word: '병원', emoji: '🩺', pic: R25 + 'bldg_hospital.webp', voice: '아픈 공룡을 병원에 데려가자!', title: '공룡 병원 데려가기', short: '아픈 공룡 병원 데려가기', scenes: '🏥🩺', vehicle: 'explorer', goal: '아픈 공룡을 태우고 병원에서 치료해 줘요!' },
+  { id: 'A-5', game: 'rescue', num: 5, word: '수리', emoji: '🔧', pic: MGA + 'veh_tow.webp', voice: '고장 난 차를 고쳐줘!', title: '고장 난 자동차 견인', short: '고장난 자동차 수리', scenes: '🔧🚗', vehicle: 'tow', goal: '멈춘 자동차를 정비소까지 끌고 가 점검해요!' },
 
-  { id: 'B-1', game: 'build', num: 1, title: '굴착기로 땅 파기', short: '굴착기 기초 공사', emoji: '⛏️', scenes: '🚜⛏️', vehicle: 'excavator', goal: '삽으로 흙을 퍼서 기초 공사 구역 4곳을 채워요!' },
-  { id: 'B-2', game: 'build', num: 2, title: '덤프트럭으로 흙 운반', short: '덤프트럭 흙 운반', emoji: '🚛', scenes: '🚛🪨', vehicle: 'dump', goal: '흙을 싣고 공사 현장까지 두 번 나르면 돼요!' },
-  { id: 'B-3', game: 'build', num: 3, title: '크레인으로 공룡 집 건설', short: '크레인 공룡 집 짓기', emoji: '🏠', scenes: '🏗️🏠', vehicle: 'crane', goal: '기초·벽·지붕 3개를 차례로 올려 공룡 집을 완성해요!' },
-  { id: 'B-4', game: 'build', num: 4, title: '강 위에 다리 건설', short: '강 위 다리 건설', emoji: '🌉', scenes: '🌉🏗️', vehicle: 'crane', goal: '기둥 2개와 상판 2개를 놓아 강 위에 다리를 만들어요!' },
-  { id: 'B-5', game: 'build', num: 5, title: '공룡 마을 꾸미기', short: '공룡 마을 꾸미기', emoji: '🌷', scenes: '🌳🎠', vehicle: 'explorer', goal: '나무·꽃·가로등·놀이터를 놀이터 자리에 놓아 마을을 꾸며요!' },
+  { id: 'B-1', game: 'build', num: 1, word: '공사', emoji: '⛏️', pic: MGA + 'veh_excavator.webp', voice: '굴착기로 땅을 파보자!', title: '굴착기로 땅 파기', short: '굴착기 기초 공사', scenes: '🚜⛏️', vehicle: 'excavator', goal: '삽으로 흙을 퍼서 기초 공사 구역 4곳을 채워요!' },
+  { id: 'B-2', game: 'build', num: 2, word: '운반', emoji: '🪨', pic: MGA + 'veh_dump.webp', voice: '흙을 싣고 옮겨줘!', title: '덤프트럭으로 흙 운반', short: '덤프트럭 흙 운반', scenes: '🚛🪨', vehicle: 'dump', goal: '흙을 싣고 공사 현장까지 두 번 나르면 돼요!' },
+  { id: 'B-3', game: 'build', num: 3, word: '집짓기', emoji: '🏠', pic: MGA + 'veh_crane.webp', voice: '크레인으로 공룡 집을 지어보자!', title: '크레인으로 공룡 집 건설', short: '크레인 공룡 집 짓기', scenes: '🏗️🏠', vehicle: 'crane', goal: '기초·벽·지붕 3개를 차례로 올려 공룡 집을 완성해요!' },
+  { id: 'B-4', game: 'build', num: 4, word: '다리', emoji: '🌉', pic: V51 + 'bridge_west.webp', voice: '강 위에 다리를 놓아줘!', title: '강 위에 다리 건설', short: '강 위 다리 건설', scenes: '🌉🏗️', vehicle: 'crane', goal: '기둥 2개와 상판 2개를 놓아 강 위에 다리를 만들어요!' },
+  { id: 'B-5', game: 'build', num: 5, word: '꾸미기', emoji: '🎠', pic: V51 + 'playground.webp', voice: '마을에 나무와 꽃을 놓아 예쁘게 꾸며보자!', title: '공룡 마을 꾸미기', short: '공룡 마을 꾸미기', scenes: '🌳🎠', vehicle: 'explorer', goal: '나무·꽃·가로등·놀이터를 놀이터 자리에 놓아 마을을 꾸며요!' },
 
-  { id: 'C-1', game: 'versus', num: 1, title: '티라노 속도 대결', short: '티라노와 속도 대결', emoji: '🏁', scenes: '🏁🦖', vehicle: 'explorer', goal: '신호가 울리면 [달려!]를 눌러 결승선까지 달려요!' },
-  { id: 'C-2', game: 'versus', num: 2, title: '트리케라 힘 대결', short: '트리케라와 힘 대결', emoji: '💪', scenes: '🪨💪', vehicle: 'excavator', goal: '[밀기]를 눌러 트리케라와 함께 큰 바위를 밀어요!' },
-  { id: 'C-3', game: 'versus', num: 3, title: '브라키오 높이 대결', short: '브라키오와 높이 대결', emoji: '🦕', scenes: '🏗️🦕', vehicle: 'crane', goal: '[크레인 올리기]를 눌러 브라키오보다 높이 올려요!' },
-  { id: 'C-4', game: 'versus', num: 4, title: '프테라노돈 비행 대결', short: '프테라노돈과 비행 대결', emoji: '🪽', scenes: '☁️🪽', vehicle: 'explorer', goal: '위·아래 버튼으로 높이를 맞춰 별 5개를 모으고 결승선을 통과해요!' },
+  { id: 'C-1', game: 'versus', num: 1, word: '달리기', emoji: '🏁', pic: R25 + 'car_f34.webp', voice: '티라노보다 빠르게 달려볼까?', title: '티라노 속도 대결', short: '티라노와 속도 대결', scenes: '🏁🦖', vehicle: 'explorer', goal: '신호가 울리면 [달려!]를 눌러 결승선까지 달려요!' },
+  { id: 'C-2', game: 'versus', num: 2, word: '힘대결', emoji: '💪', pic: R25 + 'glb_trike_0.webp', voice: '트리케라와 함께 큰 바위를 밀어보자!', title: '트리케라 힘 대결', short: '트리케라와 힘 대결', scenes: '🪨💪', vehicle: 'excavator', goal: '[밀기]를 눌러 트리케라와 함께 큰 바위를 밀어요!' },
+  { id: 'C-3', game: 'versus', num: 3, word: '높이', emoji: '🏗️', pic: R25 + 'glb_brachio_0.webp', voice: '크레인 올리기를 눌러 브라키오보다 높이 올려보자!', title: '브라키오 높이 대결', short: '브라키오와 높이 대결', scenes: '🏗️🦕', vehicle: 'crane', goal: '[크레인 올리기]를 눌러 브라키오보다 높이 올려요!' },
+  { id: 'C-4', game: 'versus', num: 4, word: '날기', emoji: '🪽', pic: R25 + 'dino_ptera.webp', voice: '위 아래로 날아서 별을 모아보자!', title: '프테라노돈 비행 대결', short: '프테라노돈과 비행 대결', scenes: '☁️🪽', vehicle: 'explorer', goal: '위·아래 버튼으로 높이를 맞춰 별 5개를 모으고 결승선을 통과해요!' },
 
-  { id: 'D-1', game: 'explore', num: 1, title: '공룡 발자국 따라가기', short: '공룡 발자국 따라가기', emoji: '👣', scenes: '👣🦕', vehicle: 'explorer', goal: '발자국을 순서대로 터치해 숨은 공룡을 찾아요!' },
-  { id: 'D-2', game: 'explore', num: 2, title: '화석 발굴', short: '손가락으로 화석 발굴', emoji: '🦴', scenes: '🦴⛏️', vehicle: 'explorer', goal: '손가락으로 흙을 쓸어내 화석을 꺼내요!' },
-  { id: 'D-3', game: 'explore', num: 3, title: '공룡 뼈 조각 맞추기', short: '공룡 뼈 조각 맞추기', emoji: '🧩', scenes: '🦴🧩', vehicle: 'explorer', goal: '뼈 조각 4개를 알맞은 자리에 끌어다 놓아요!' },
-  { id: 'D-4', game: 'explore', num: 4, title: '초식공룡·육식공룡 구분', short: '초식·육식 공룡 구분', emoji: '🌿', scenes: '🌿🍖', vehicle: 'explorer', goal: '공룡을 초식(풀)과 육식(고기) 바구니에 담아요!' },
-  { id: 'D-5', game: 'explore', num: 5, title: '새로운 공룡 관찰', short: '새 공룡 관찰하기', emoji: '🔭', scenes: '🔭🦕', vehicle: 'explorer', goal: '공룡에게 다가가 [관찰하기]로 도감에 담아요!' },
+  { id: 'D-1', game: 'explore', num: 1, word: '발자국', emoji: '👣', pic: R25 + 'dino_stego.webp', voice: '발자국을 따라가 보자!', title: '공룡 발자국 따라가기', short: '공룡 발자국 따라가기', scenes: '👣🦕', vehicle: 'explorer', goal: '발자국을 순서대로 터치해 숨은 공룡을 찾아요!' },
+  { id: 'D-2', game: 'explore', num: 2, word: '발굴', emoji: '⛏️', pic: MGA + 'fossil_skeleton.webp', voice: '손가락으로 흙을 살살 치워봐!', title: '화석 발굴', short: '손가락으로 화석 발굴', scenes: '🦴⛏️', vehicle: 'explorer', goal: '손가락으로 흙을 쓸어내 화석을 꺼내요!' },
+  { id: 'D-3', game: 'explore', num: 3, word: '맞추기', emoji: '🧩', pic: MGA + 'fossil_skeleton.webp', voice: '뼈 조각을 알맞게 맞춰줘!', title: '공룡 뼈 조각 맞추기', short: '공룡 뼈 조각 맞추기', scenes: '🦴🧩', vehicle: 'explorer', goal: '뼈 조각 4개를 알맞은 자리에 끌어다 놓아요!' },
+  { id: 'D-4', game: 'explore', num: 4, word: '먹이', emoji: '🌿', pic: R25 + 'dino_trex.webp', voice: '풀을 먹는 공룡과 고기를 먹는 공룡을 나눠보자!', title: '초식공룡·육식공룡 구분', short: '초식·육식 공룡 구분', scenes: '🌿🍖', vehicle: 'explorer', goal: '공룡을 초식(풀)과 육식(고기) 바구니에 담아요!' },
+  { id: 'D-5', game: 'explore', num: 5, word: '관찰', emoji: '🔭', pic: R25 + 'dino_para.webp', voice: '새 공룡 친구를 자세히 살펴봐!', title: '새로운 공룡 관찰', short: '새 공룡 관찰하기', scenes: '🔭🦕', vehicle: 'explorer', goal: '공룡에게 다가가 [관찰하기]로 도감에 담아요!' },
 ];
 
 export const MISSION_TOTAL = MISSION_DEFS.length;

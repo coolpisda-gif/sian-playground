@@ -4,7 +4,7 @@ import {
   defaultMinigames, normalizeMinigames, starTotal, DINO_INFO, CATEGORY_VOICE,
 } from './data.js';
 import { loadMinigameAssets } from './assets.js';
-import { sayVoice, playVoiceKey, playCelebrateMp3, sfx, unlockMinigameAudio, setMinigameMuted, isMinigameMuted, stopVoice } from './audio.js';
+import { sayVoice, playVoiceKey, playMissionVoice, playCelebrateMp3, sfx, unlockMinigameAudio, setMinigameMuted, isMinigameMuted, stopVoice } from './audio.js';
 import { MISSION_CLASSES } from './missions/index.js';
 
 const STYLE_ID = 'mg-style';
@@ -23,7 +23,7 @@ const STYLE_TEXT = `
 .mg-round-btn { border: 3px solid rgba(255,255,255,.95); border-radius: 999px; height: 46px; padding: 0 18px; font-weight: 900; font-size: clamp(14px, 1.3vw, 18px);
   color: #fff; background: linear-gradient(180deg, #7cc4f4, #3b8fd8); box-shadow: 0 4px 0 rgba(20,70,120,.35); white-space: nowrap; }
 .mg-round-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(20,70,120,.35); }
-.mg-hub-intro { text-align: center; font-weight: 800; font-size: clamp(13px, 1.2vw, 17px); color: #5f7a90; margin: 2px 0 6px; }
+.mg-hub-intro { text-align: center; font-weight: 900; font-size: clamp(13px, 1.2vw, 18px); color: #5f7a90; margin: 2px 0 6px; }
 .mg-games { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-height: 0; min-width: 0; }
 .mg-gamecol { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-radius: 22px; padding: 8px; background: rgba(255,255,255,.72); border: 3px solid rgba(255,255,255,.95);
   box-shadow: 0 6px 0 rgba(90,120,150,.16), 0 10px 22px rgba(60,90,120,.12); }
@@ -35,19 +35,19 @@ const STYLE_TEXT = `
 .mg-gamehead small { display: block; font-size: clamp(10px, .95vw, 13px); color: #6a7f90; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mg-gamehead .g-prog { font-size: clamp(11px, 1vw, 14px); font-weight: 900; color: #7a6a4a; background: #fff; border-radius: 999px; padding: 4px 9px; white-space: nowrap; border: 2px solid #ffe0a8; }
 .mg-mlist { display: flex; flex-direction: column; gap: 7px; flex: 1; min-height: 0; }
-.mg-mcard { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border-radius: 16px; padding: 7px 9px; border: 3px solid #fff;
-  background: linear-gradient(180deg, #ffffff, #f2f8ff); box-shadow: 0 3px 0 rgba(70,110,150,.2); color: #30485e; flex: 1; min-height: 0; }
+/* v5.2: 미션 카드 = 큰 그림(m-pic) + 2~4글자 단어(m-word)만. 미션 코드·긴 문장 숨김 */
+.mg-mcard { display: flex; align-items: center; gap: clamp(5px, .8vw, 10px); width: 100%; text-align: left; border-radius: 18px; padding: 5px 8px 5px 6px; border: 3px solid #fff;
+  background: linear-gradient(180deg, #ffffff, #f2f8ff); box-shadow: 0 3px 0 rgba(70,110,150,.2); color: #30485e; flex: 1; min-height: 0; overflow: hidden; }
 .mg-mcard:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(70,110,150,.2); }
-.mg-mcard .m-emoji { width: 48px; height: 48px; border-radius: 14px; background: var(--soft, #def); display: flex; align-items: center; justify-content: center; font-size: 28px; flex: none; }
-.mg-mcard .m-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.mg-mcard .m-id { font-size: clamp(10px, .95vw, 12px); font-weight: 900; color: var(--c, #3a8); }
-.mg-mcard .m-title { font-size: clamp(13px, 1.22vw, 17px); font-weight: 900; line-height: 1.12; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.mg-mcard .m-veh { font-size: clamp(10px, .95vw, 12px); font-weight: 800; color: #7f8d9b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mg-mcard .m-mark { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: none; width: 42px; }
+.mg-mcard .m-pic { position: relative; flex: none; height: 100%; aspect-ratio: 1 / 1; max-width: 44%; border-radius: 14px; background: var(--soft, #def); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.mg-mcard .m-img { width: 92%; height: 92%; object-fit: contain; display: block; pointer-events: none; }
+.mg-mcard .m-emoji { position: absolute; right: 1px; bottom: 1px; font-size: clamp(15px, 1.7vw, 26px); line-height: 1; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
+.mg-mcard .m-word { flex: 1; min-width: 0; font-size: clamp(13px, 1.65vw, 27px); font-weight: 900; line-height: 1.05; color: #2f4860; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.03em; }
+.mg-mcard .m-mark { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: none; width: clamp(20px, 1.8vw, 30px); }
 /* v5.1.1: 미완료 미션은 밝은 빈 별만 표시(초록 체크 없음), 완료된 미션에만 ⭐+✅ */
-.mg-mcard .m-star { font-size: 22px; line-height: 1; }
+.mg-mcard .m-star { font-size: clamp(16px, 1.5vw, 22px); line-height: 1; }
 .mg-mcard .m-star.empty { color: #ffb24d; opacity: .95; font-weight: 900; }
-.mg-mcard .m-check { font-size: 15px; line-height: 1; }
+.mg-mcard .m-check { font-size: clamp(11px, 1vw, 15px); line-height: 1; }
 .mg-mcard.done { border-color: #9ee3ac; background: linear-gradient(180deg, #f6fff7, #e2f9e6); box-shadow: 0 3px 0 rgba(50,140,80,.25); }
 
 /* ---------- 미션 화면 ---------- */
@@ -63,7 +63,15 @@ const STYLE_TEXT = `
 .mg-progress-track { width: clamp(180px, 22vw, 300px); height: 20px; border-radius: 999px; background: rgba(255,255,255,.82); border: 3px solid #fff; box-shadow: 0 3px 0 rgba(80,60,30,.18); overflow: hidden; }
 .mg-progress-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #ffd23c, #ff9a2e); transition: width .25s ease; }
 .mg-progress-label { min-width: 46px; text-align: left; font-weight: 900; font-size: clamp(14px, 1.3vw, 18px); color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.4); }
+.mg-title .t-emoji { font-size: 1.5em; line-height: 1; }
+.mg-title .t-word { font-weight: 900; letter-spacing: -.02em; }
 .mg-top-right { display: flex; align-items: center; gap: 8px; }
+.mg-voice-btn { width: clamp(46px, 4.4vw, 58px); height: clamp(46px, 4.4vw, 58px); border-radius: 50%; border: 4px solid #fff; padding: 0;
+  background: radial-gradient(circle at 35% 28%, #ffe884, #ff9a2e); box-shadow: 0 4px 0 rgba(170, 110, 0, .4), 0 6px 14px rgba(0,0,0,.2);
+  font-size: clamp(22px, 2.2vw, 30px); line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.mg-voice-btn:active { transform: translateY(3px) scale(.96); box-shadow: 0 1px 0 rgba(170,110,0,.4); }
+.mg-voice-btn.ping { animation: mgVoicePing .45s ease; }
+@keyframes mgVoicePing { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
 .mg-star-chip { display: inline-flex; align-items: center; gap: 4px; height: 46px; padding: 0 14px; border-radius: 999px; background: #fff; border: 3px solid #ffd76a; font-weight: 900; font-size: 17px; color: #b56a00; box-shadow: 0 4px 0 rgba(190,120,20,.25); white-space: nowrap; }
 .mg-star-chip.on { background: #fff4c2; }
 .mg-caption { position: absolute; left: 50%; bottom: 152px; transform: translateX(-50%) translateY(8px); z-index: 6; max-width: 78vw; padding: 10px 24px; border-radius: 999px;
@@ -208,17 +216,17 @@ export class MinigameHub {
     return `
       <div id="mg-hub" class="mg-hub">
         <div class="mg-hub-head">
-          <button id="mg-close" class="mg-round-btn" type="button">⬅ 공룡섬으로</button>
-          <h1>🎮 공룡 미션 놀이터</h1>
+          <button id="mg-close" class="mg-round-btn" type="button">⬅ 섬으로</button>
+          <h1>🎮 미션 놀이터</h1>
           <div class="mg-hub-stars">⭐ <b id="mg-total-stars">0</b> / ${MISSION_TOTAL}</div>
         </div>
-        <div class="mg-hub-intro">미션을 골라서 눌러요! 다 하면 별을 받아요 ⭐ (몇 번이든 다시 놀 수 있어요!)</div>
+        <div class="mg-hub-intro">누르면 놀이! ⭐</div>
         <div class="mg-games" id="mg-games"></div>
       </div>
       <div id="mg-mission" class="mg-mission">
         <canvas id="mg-canvas" aria-label="공룡 미니게임 화면"></canvas>
         <div class="mg-top">
-          <button id="mg-back" class="mg-round-btn" type="button">⬅ 미션 허브</button>
+          <button id="mg-back" class="mg-round-btn" type="button">⬅ 허브</button>
           <div class="mg-titlewrap">
             <div id="mg-title" class="mg-title"></div>
             <div class="mg-progress-row">
@@ -227,8 +235,9 @@ export class MinigameHub {
             </div>
           </div>
           <div class="mg-top-right">
+            <button id="mg-voice" class="mg-voice-btn" type="button" aria-label="다시 듣기" title="다시 듣기">🔊</button>
             <div id="mg-mission-star" class="mg-star-chip">⭐ <b>0</b></div>
-            <button id="mg-retry" class="mg-round-btn" type="button">🔄 다시 하기</button>
+            <button id="mg-retry" class="mg-round-btn" type="button">🔄 다시</button>
           </div>
         </div>
         <div id="mg-caption" class="mg-caption" role="status" aria-live="polite"></div>
@@ -237,13 +246,13 @@ export class MinigameHub {
         <div id="mg-complete" class="mg-complete" aria-hidden="true">
           <div class="mg-complete-card" role="dialog" aria-label="미션 완료 축하">
             <div class="mg-complete-emoji">🎉⭐🎉</div>
-            <h2 id="mg-complete-title">미션 성공!</h2>
+            <h2 id="mg-complete-title">성공!</h2>
             <p id="mg-complete-msg"></p>
             <div id="mg-complete-star" class="mg-complete-star">⭐ +1</div>
             <div class="mg-complete-btns">
-              <button id="mg-replay" type="button">🔄 다시 하기</button>
-              <button id="mg-next" type="button">➡ 다음 미션</button>
-              <button id="mg-hub-btn" type="button">🎮 미션 허브</button>
+              <button id="mg-replay" type="button">🔄 다시</button>
+              <button id="mg-next" type="button">➡ 다음</button>
+              <button id="mg-hub-btn" type="button">🎮 허브</button>
             </div>
           </div>
         </div>
@@ -254,6 +263,14 @@ export class MinigameHub {
     this.root.querySelector('#mg-close').addEventListener('click', () => { sfx('tap'); this.close(); });
     this.root.querySelector('#mg-back').addEventListener('click', () => { sfx('tap'); this.openHub(this.hubGame); });
     this.root.querySelector('#mg-retry').addEventListener('click', () => { sfx('tap'); this.retryMission(); });
+    // v5.2: 큰 스피커(🔊) 다시 듣기 — 미션 안내 음성 MP3 를 다시 재생
+    this.root.querySelector('#mg-voice').addEventListener('click', (e) => {
+      unlockMinigameAudio();
+      sfx('tap');
+      this.replayMissionVoice();
+      const b = e.currentTarget;
+      if (b && b.classList) { b.classList.remove('ping'); void b.offsetWidth; b.classList.add('ping'); }
+    });
     this.root.querySelector('#mg-replay').addEventListener('click', () => { sfx('tap'); this.hideComplete(); this.retryMission(); });
     this.root.querySelector('#mg-next').addEventListener('click', () => {
       sfx('tap');
@@ -351,23 +368,20 @@ export class MinigameHub {
       const done = list.filter((m) => ms.stars[m.id]).length;
       const cards = list.map((m) => {
         const isDone = !!ms.stars[m.id];
-        const v = vehicleDef(m.vehicle);
-        const plays = ms.plays[m.id] || 0;
-        const sub = plays > 0 ? `추천 ${v.emoji} ${v.name} · ${plays}번 놀이` : `추천 ${v.emoji} ${v.name}`;
-        return `<button class="mg-mcard${isDone ? ' done' : ''}" type="button" data-mission="${m.id}" data-game="${g.id}" style="--c:${g.color};--soft:${g.soft}">
-          <span class="m-emoji" aria-hidden="true">${m.emoji}</span>
-          <span class="m-body">
-            <span class="m-id">${m.id} · ${esc(m.scenes)}</span>
-            <span class="m-title">${esc(m.short)}</span>
-            <span class="m-veh">${esc(sub)}</span>
-          </span>
+        const word = m.word || m.short || '';
+        // v5.2: 아이 화면에는 미션 코드(A-1)·긴 제목·차량 안내 문장을 숨기고, 큰 그림 + 2~4글자 단어만 보여 줍니다.
+        return `<button class="mg-mcard${isDone ? ' done' : ''}" type="button" data-mission="${m.id}" data-game="${g.id}" aria-label="${esc(word)}${isDone ? ' 완료' : ''}" style="--c:${g.color};--soft:${g.soft}">
+          <span class="m-pic" aria-hidden="true"><img class="m-img" src="${esc(m.pic || '')}" alt="" draggable="false" decoding="async"><span class="m-emoji">${m.emoji}</span></span>
+          <span class="m-word">${esc(word)}</span>
           <span class="m-mark">${isDone ? '<span class="m-star">⭐</span><span class="m-check">✅</span>' : '<span class="m-star empty">☆</span>'}</span>
         </button>`;
       }).join('');
+      // v5.2: 열 제목도 2~4글자(구조대·건설·대결·탐험대)만 — 긴 설명 문장은 음성 안내(category MP3)로만
+      const colTitle = { rescue: '구조대', build: '건설', versus: '대결', explore: '탐험대' }[g.id] || g.title;
       return `<div class="mg-gamecol" data-game="${g.id}" style="--c:${g.color};--soft:${g.soft}">
         <div class="mg-gamehead">
           <span class="g-emoji" aria-hidden="true">${g.emoji}</span>
-          <span class="g-body"><h2>${esc(g.title)}</h2><small>${esc(g.desc)}</small></span>
+          <span class="g-body"><h2>${esc(colTitle)}</h2></span>
           <span class="g-prog">⭐ ${done}/${list.length}</span>
         </div>
         <div class="mg-mlist">${cards}</div>
@@ -414,16 +428,17 @@ export class MinigameHub {
     this._pendingButtons = null;
     this.buttons = [];
     this.actionsEl.innerHTML = '';
-    this.titleEl.textContent = `${def.emoji} ${def.id} ${def.short}`;
+    this.titleEl.innerHTML = `<span class="t-emoji" aria-hidden="true">${def.emoji}</span><span class="t-word">${esc(def.word || def.short || '')}</span>`;
     this.lastComplete = null;
     this.progressFill.style.width = '0%';
     this.progressLabel.textContent = '0%';
     this.missionStarEl.classList.toggle('on', !!this.state.stars[id]);
     this.missionStarEl.innerHTML = this.state.stars[id] ? '⭐ <b>1</b>' : '⭐ <b>0</b>';
     this._renderGarage();
-    this.setCaption(def.goal, 3200);
-    // v5.1: 카테고리(4대 미니게임) 짧은 음성 안내 — 자막(목표)은 그대로 두고 귀로만 안내
-    { const g = gameDef(def.game); if (g) this._lastVoice = playVoiceKey(CATEGORY_VOICE[g.id], `${g.title}! ${g.desc}`); }
+    // v5.2: 긴 목표 문장 대신 2~4글자 단어만 자막으로 보여 주고, 안내는 미션 음성 MP3 로 들려줍니다.
+    this.setCaption(def.word || def.short || '', 2400);
+    // v5.2: 미션 카드를 탭하는 순간(사용자 제스처 안) 미션 안내 MP3 1회 재생 — Android 자동재생 차단 우회
+    this.playMissionVoice(def);
 
     const Cls = MISSION_CLASSES[id];
     const canvas = this.canvas;
@@ -446,14 +461,30 @@ export class MinigameHub {
     this.mission.restart();
     this.missionStarEl.classList.toggle('on', !!this.state.stars[this.missionId]);
     this.missionStarEl.innerHTML = this.state.stars[this.missionId] ? '⭐ <b>1</b>' : '⭐ <b>0</b>';
-    this.setCaption(missionDef(this.missionId).goal, 2600);
+    this.setCaption(missionDef(this.missionId).word || missionDef(this.missionId).short || '', 2200);
     // v5.1: “좋아요! 다시 한 번 해 봐요!” 짧은 격려 음성
     this._lastVoice = playVoiceKey('mg_retry', '좋아요! 다시 한 번 해 봐요!');
     if (this.mission.onVehicleChange) this.mission.onVehicleChange(this.getVehicle());
   }
 
+  // v5.2: 미션 안내 음성 — 카드 탭 순간 openMission 안에서 동기 재생 / 🔊 버튼으로 다시 듣기
+  playMissionVoice(def) {
+    const d = def || (this.missionId ? missionDef(this.missionId) : null);
+    if (!d) return { spoken: false, source: 'none' };
+    const res = playMissionVoice(d.id, d.voice || d.goal || '');
+    this._lastVoice = res;
+    return res;
+  }
+  replayMissionVoice() {
+    const d = this.missionId ? missionDef(this.missionId) : null;
+    if (!d) return { spoken: false, source: 'none' };
+    this.setCaption(d.word || d.short || '', 1800);
+    return this.playMissionVoice(d);
+  }
+
   _disposeMission() {
     if (this.progressTimer) { clearInterval(this.progressTimer); this.progressTimer = null; }
+    try { stopVoice(); } catch (_) { /* noop */ } // v5.2: 미션 안내 음성이 다음 화면까지 남지 않게 정리
     if (this.mission) {
       try { this.mission.dispose(); } catch (_) { /* noop */ }
       this.mission = null;
@@ -508,7 +539,9 @@ export class MinigameHub {
   }
   say(text, opts = {}) {
     const res = sayVoice(text, opts);
-    if (text) this.setCaption(text, opts.ms || 2800);
+    // v5.2: 완료 직후 미션 코드가 남긴 짧은 구호가 '성공! ⭐' 자막을 덮지 않게(완료 연출 1.2초 보호)
+    const justDone = !!(this.lastComplete && this.mission && this.mission.done && Date.now() - this.lastComplete.at < 1200);
+    if (text && !justDone) this.setCaption(text, opts.ms || 2800);
     if (opts.sfx) sfx(opts.sfx);
     return res;
   }
@@ -564,11 +597,13 @@ export class MinigameHub {
     };
     sfx('tada');
     playCelebrateMp3();
-    // v5.1: 짧고 밝은 한국어 칭찬 음성 MP3 (완료 1 ↔ 완료 2 번갈아) + 자막은 미션별 메시지 그대로
+    // v5.1: 짧고 밝은 한국어 칭찬 음성 MP3 (완료 1 ↔ 완료 2 번갈아)
+    // v5.2: 긴 완료 문장 대신 짧은 그림+단어 자막 + 기존 칭찬 음성(새 문장 패널 없음)
     this._completeVoiceCount++;
     const vkey = this._completeVoiceCount % 2 === 1 ? 'mg_complete_1' : 'mg_complete_2';
-    const vres = this.say(message || '우와! 해냈어요!', { force: true, ms: 3200, voiceKey: vkey });
+    const vres = sayVoice(message || '우와! 해냈어요!', { force: true, voiceKey: vkey });
     this._lastVoice = vres;
+    this.setCaption('성공! ⭐', 3000);
     // 19/19 마지막 미션을 처음 해냈으면 잠시 뒤 황금 왕관 축하 음성
     if (first && starTotal(this.state) >= MISSION_TOTAL) {
       if (this._crownVoiceTimer) clearTimeout(this._crownVoiceTimer);
@@ -588,14 +623,14 @@ export class MinigameHub {
 
   showComplete(id, first, message) {
     const def = missionDef(id);
-    this.completeTitle.textContent = `${def.emoji} 미션 성공!`;
-    this.completeMsg.textContent = message || '정말 멋지게 해냈어요!';
+    this.completeTitle.textContent = `${def.emoji} 성공!`;
+    this.completeMsg.textContent = `${def.word || ''}`;
     if (first) {
       this.completeStar.className = 'mg-complete-star';
-      this.completeStar.textContent = '⭐ +1 새 별을 받았어요!';
+      this.completeStar.textContent = '⭐ +1';
     } else {
       this.completeStar.className = 'mg-complete-star again';
-      this.completeStar.textContent = '⭐ 이미 받은 별이에요 (별 증가 0)';
+      this.completeStar.textContent = '⭐ 이미 받은 별 · 별 증가 0';
     }
     this.completeEl.classList.add('show');
     this.completeEl.setAttribute('aria-hidden', 'false');
