@@ -25,8 +25,7 @@ export async function mountGallery(root, ctx) {
     return `
       <button class="gallery-card ${doing ? 'is-doing' : ''}" type="button" data-id="${d.id}">
         <div class="gallery-art-wrap ghost-wrap">
-          <img class="gallery-bg" src="${d.colorImg}" alt="" aria-hidden="true">
-          <img class="gallery-art ghost" src="${d.colorImg}" alt="${escapeHtml(d.ko)} (아직 색칠 전)" draggable="false">
+          <img class="gallery-art ghost" src="${d.colorImg}" alt="${escapeHtml(d.ko)} (아직 색칠 전)" draggable="false" decoding="async">
           <span class="empty-tag">${doing ? '🎨 색칠하는 중' : '아직 색칠 전'}</span>
         </div>
         <h3 class="gallery-name">${escapeHtml(d.ko)}</h3>

@@ -2,7 +2,7 @@
 import { getDino, PALETTE, BRUSH_SIZES } from '../data.js';
 import { ColoringEngine, SIZE } from '../games/coloring/engine.js';
 import { play, stop, playPop, playChime, playTick } from '../core/audio.js';
-import { escapeHtml, toast, loadImage, downloadBlob, dataURLToBlob } from '../core/ui.js';
+import { escapeHtml, toast, hideToast, loadImage, downloadBlob, dataURLToBlob } from '../core/ui.js';
 import { parentButtonHTML, bindParentButton } from '../core/parent.js';
 
 const FIRST_STARS = 3;
@@ -440,6 +440,7 @@ export async function mountPaint(root, ctx, dinoId) {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       stop();
+      hideToast(); // v5.1.1: 색칠 화면의 말풍선이 다른 화면으로 이동한 뒤에도 남지 않게 정리
     },
     engine,
   };

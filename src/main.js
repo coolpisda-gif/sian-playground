@@ -1,7 +1,7 @@
 // 시안이의 꼬마 놀이터 — 앱 시작 · 라우터 · 서비스워커 등록
 import { Storage } from './core/storage.js';
 import * as audio from './core/audio.js';
-import { toast } from './core/ui.js';
+import { toast, hideToast } from './core/ui.js';
 import { BedtimeController } from './core/bedtime.js';
 import {
   APP_VERSION,
@@ -26,6 +26,55 @@ function parseRoute() {
   if (!parts.length) return { name: 'home' };
   return { name: parts[0], arg: parts[1] ? decodeURIComponent(parts[1]) : null };
 }
+
+// ---------- v5.1.1: 세로 모드 회전 안내 (큰 회전 태블릿 그림 + '가로로!' 짧은 단어) ----------
+// 시안이는 글자를 읽지 못해요 → 그림+음성이 주, 글자는 2~4글자 보조. 가로로 돌리면 즉시 자동 해제.
+const ROTATE_ICON_SVG = `
+<svg viewBox="0 0 160 160" aria-hidden="true" focusable="false">
+  <path d="M124 96 A54 54 0 1 1 132 64" fill="none" stroke="#ffb84d" stroke-width="11" stroke-linecap="round"/>
+  <path d="M136 36 L132 68 L102 60 Z" fill="#ffb84d"/>
+  <rect x="22" y="45" width="116" height="76" rx="16" fill="#fffdf6" stroke="#a86a2a" stroke-width="7"/>
+  <rect x="33" y="56" width="94" height="54" rx="10" fill="#d9f2ff"/>
+  <circle cx="62" cy="78" r="5.5" fill="#3a2a1a"/>
+  <circle cx="98" cy="78" r="5.5" fill="#3a2a1a"/>
+  <path d="M64 92 Q80 102 96 92" fill="none" stroke="#3a2a1a" stroke-width="5.5" stroke-linecap="round"/>
+  <circle cx="80" cy="119" r="0" fill="none"/>
+</svg>`;
+
+function setupRotateGuard() {
+  let el = document.getElementById('rotate-overlay');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'rotate-overlay';
+    el.className = 'rotate-overlay';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', '태블릿을 가로로 돌려 주세요');
+    el.innerHTML = `<div class="rotate-inner"><div class="rotate-icon">${ROTATE_ICON_SVG}</div><div class="rotate-word">가로로!</div></div>`;
+    document.body.appendChild(el);
+  }
+  const isPortrait = () => window.innerHeight > window.innerWidth;
+  const apply = () => {
+    const portrait = isPortrait();
+    document.body.classList.toggle('is-portrait', portrait);
+    document.body.classList.toggle('is-landscape', !portrait);
+    el.classList.toggle('is-hidden', !portrait);
+    el.setAttribute('aria-hidden', portrait ? 'false' : 'true');
+    el.dataset.portrait = portrait ? '1' : '0';
+  };
+  apply();
+  window.addEventListener('resize', apply);
+  window.addEventListener('orientationchange', apply);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', apply);
+  try {
+    const mq = window.matchMedia('(orientation: portrait)');
+    if (mq.addEventListener) mq.addEventListener('change', apply);
+    else if (mq.addListener) mq.addListener(apply);
+  } catch (_) { /* noop */ }
+  window.__rotateGuard = { apply, isPortrait, el };
+  return el;
+}
+
+if (typeof document !== 'undefined') setupRotateGuard();
 
 async function boot() {
   const root = document.getElementById('app');
@@ -79,6 +128,7 @@ async function boot() {
         try { current.destroy(); } catch (err) { console.warn('[router] 화면 정리 중 오류', err); }
       }
       current = null;
+      hideToast(); // v5.1.1: 이전 화면의 말풍선/토스트가 다음 화면에 남지 않게 정리
       root.innerHTML = '';
       root.className = '';
       let mounted = null;

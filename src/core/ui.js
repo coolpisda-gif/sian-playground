@@ -17,8 +17,17 @@ export function toast(message, ms = 2000) {
   el.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
+    toastTimer = null;
     el.classList.remove('show');
   }, ms);
+}
+// v5.1.1: 화면을 옮길 때(라우트 변경·언마운트) 남아 있는 말풍선/토스트를 즉시 정리
+export function hideToast() {
+  const el = document.getElementById('toast');
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  if (!el) return;
+  el.classList.remove('show');
+  el.textContent = '';
 }
 
 // 길게 누르기: 누르고 있는 동안(elapsed/duration) 콜백으로 진행률(0~1)을 알리고,

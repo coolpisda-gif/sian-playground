@@ -20,7 +20,7 @@ export async function mountHome(root, ctx) {
             <span class="pill-star" aria-hidden="true">⭐</span>
             <b id="home-stars">${meta.stars}</b>
             <span class="pill-sep">·</span>
-            <span>내 공룡 도감</span>
+            <span>도감</span>
           </button>
           ${parentButtonHTML()}
         </div>

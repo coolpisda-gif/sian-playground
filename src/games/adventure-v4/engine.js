@@ -1432,6 +1432,7 @@ export class AdventureV4Engine {
       this._drawShadows(ctx, items);
 
       items.sort((a, b) => a.sortY - b.sortY);
+      this._pendingBubbles = [];
       for (const it of items) {
         if (it.kind === 'building') this._drawBuilding(ctx, it.ref);
         else if (it.kind === 'prop') this._drawProp(ctx, it.ref);
@@ -1457,6 +1458,8 @@ export class AdventureV4Engine {
       }
       // 파티클 (L5, 월드 좌표)
       this._drawWorldParticles(ctx);
+      // v5.1.1: 전시대 이름 배너는 파티클(하트) 위에 그려서 겹치지 않게 함
+      for (const b of (this._pendingBubbles || [])) this._drawExhibitBubble(ctx, b.x, b.y, b.text, b.tint);
       // v4.1: 디버그 모드에서만 충돌 영역 표시 (실제 플레이에서는 완전 숨김)
       if (this.debug) this._drawDebugOverlay(ctx, vx0, vx1, vz0, vz1);
     }
@@ -1813,9 +1816,10 @@ export class AdventureV4Engine {
       ctx.restore();
     }
     // 이름 배너 — 기쁨 반응 중이거나 차가 가까이 오면 보여 줌 (v4.1 공룡 말풍선 카운터와 분리된 전시대 전용 배너)
+    // v5.1.1: 이젤 위로 살짝 더 띄우고, 파티클 뒤(위) 레이어에서 그려 하트와 겹치지 않음
     if (reacting > 0 || near) {
-      const label = `🎨 ${ex.name || '내가 칠한 공룡'}`;
-      this._drawExhibitBubble(ctx, x, z - H - 18 - hop, label, '#ffb86b');
+      const label = `🎨 ${ex.name || '내 공룡'}`;
+      (this._pendingBubbles || (this._pendingBubbles = [])).push({ x, y: z - H - 2 - hop, text: label, tint: '#ffb86b' });
     }
     // 반짝이(기쁨 반응)
     if (reacting > 0) {
@@ -1852,7 +1856,7 @@ export class AdventureV4Engine {
     lines.forEach((ln, i) => ctx.fillText(ln, x, z - H * 0.58 + i * 26));
     ctx.font = '900 26px sans-serif'; ctx.fillText('🎨', x, z - H * 0.80);
     ctx.restore();
-    this._drawExhibitBubble(ctx, x, z - H - 18, '내가 칠한 공룡 전시대', '#ffd28a');
+    (this._pendingBubbles || (this._pendingBubbles = [])).push({ x, y: z - H - 2, text: '🎨 내 공룡!', tint: '#ffd28a' });
   }
 
   // v5.1: 전시대 전용 이름 배너(둥근 말풍선 모양) — 공룡 인사 말풍선 통계(lastBubbleText 등)를 건드리지 않음
@@ -2305,6 +2309,7 @@ export class AdventureV4Engine {
     ctx.stroke();
     // 모든 소품/건물/알 (Y-정렬 · 나무다리·꽃은 지면 레이어에서 이미 그림)
     const items = [];
+    this._pendingBubbles = [];
     for (const b of BUILDINGS) items.push({ kind: 'building', ref: b, sortY: b.z });
     for (const p of PROPS) { if (p.kind === 'bridge' || p.kind === 'flowers') continue; items.push({ kind: 'prop', ref: p, sortY: p.z }); }
     for (const b of (this.builtItems || [])) items.push({ kind: 'built', ref: b, sortY: b.z });
@@ -2326,6 +2331,8 @@ export class AdventureV4Engine {
     }
     // 차
     this._drawCar(ctx, this.car);
+    // v5.1.1: 전체 보기에서도 전시대 이름 배너는 맨 위에
+    for (const b of (this._pendingBubbles || [])) this._drawExhibitBubble(ctx, b.x, b.y, b.text, b.tint);
     // v4.1: 디버그 모드일 때만 충돌 형태·상호작용 반경 표시 (일반 플레이 완전 숨김)
     if (this.debug) this._drawDebugOverlay(ctx, null, null, null, null, true);
     ctx.restore();
@@ -2952,21 +2959,24 @@ function paintPlaza(ctx) {
   // 동그란 돌 테두리 링
   ctx.strokeStyle = 'rgba(170,140,100,0.5)'; ctx.lineWidth = 4;
   for (const rr of [70, 118, r - 14]) { ctx.beginPath(); ctx.arc(cx, cz, rr, 0, TAU); ctx.stroke(); }
-  // 가운데 황금 별 모자이크
+  // 가운데 황금 별 메달리온 (v5.1.1: 주황 별처럼 보이지 않게 밝은 돌 메달리온 + 부드러운 5각 별로 정리)
   ctx.save();
   ctx.translate(cx, cz);
+  ctx.beginPath(); ctx.arc(0, 0, 56, 0, TAU);
+  ctx.fillStyle = '#fff7e2'; ctx.fill();
+  ctx.lineWidth = 4; ctx.strokeStyle = '#e7c27a'; ctx.stroke();
   ctx.beginPath();
-  for (let i = 0; i < 16; i++) {
-    const rr = i % 2 === 0 ? 50 : 21;
-    const a = -Math.PI / 2 + (i * Math.PI) / 8;
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 === 0 ? 40 : 17;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
     const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
     if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
   }
   ctx.closePath();
-  const sg = ctx.createLinearGradient(0, -50, 0, 50);
-  sg.addColorStop(0, '#ffe58a'); sg.addColorStop(1, '#f2a531');
+  const sg = ctx.createLinearGradient(0, -40, 0, 40);
+  sg.addColorStop(0, '#ffeda8'); sg.addColorStop(1, '#f3c65c');
   ctx.fillStyle = sg; ctx.fill();
-  ctx.lineWidth = 5; ctx.strokeStyle = '#fffaf0'; ctx.stroke();
+  ctx.lineWidth = 4; ctx.strokeStyle = '#fffaf0'; ctx.stroke();
   ctx.restore();
   ctx.restore();
 }

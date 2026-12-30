@@ -13,7 +13,7 @@ const STYLE_TEXT = `
 .mg-root { position: fixed; inset: 0; z-index: 60; display: none; font-family: "Jua", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; color: #3a2a1a; background: #eaf7ff; user-select: none; -webkit-user-select: none; }
 .mg-root.open { display: block; }
 .mg-root button { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.mg-hub { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 12px 16px 10px; box-sizing: border-box; overflow: hidden;
+.mg-hub { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(12px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px)); box-sizing: border-box; overflow: hidden;
   background: radial-gradient(circle at 18% 0%, #d9f1ff 0%, #f3fbff 42%, #fff6df 100%); }
 .mg-hub-head { display: flex; align-items: center; gap: 12px; }
 .mg-hub-head h1 { margin: 0; font-size: clamp(22px, 2.3vw, 34px); font-weight: 900; color: #2f5c86; letter-spacing: -.01em; flex: 1; text-align: center; }
@@ -24,8 +24,8 @@ const STYLE_TEXT = `
   color: #fff; background: linear-gradient(180deg, #7cc4f4, #3b8fd8); box-shadow: 0 4px 0 rgba(20,70,120,.35); white-space: nowrap; }
 .mg-round-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(20,70,120,.35); }
 .mg-hub-intro { text-align: center; font-weight: 800; font-size: clamp(13px, 1.2vw, 17px); color: #5f7a90; margin: 2px 0 6px; }
-.mg-games { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; min-height: 0; }
-.mg-gamecol { display: flex; flex-direction: column; min-height: 0; border-radius: 22px; padding: 8px; background: rgba(255,255,255,.72); border: 3px solid rgba(255,255,255,.95);
+.mg-games { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; min-height: 0; min-width: 0; }
+.mg-gamecol { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-radius: 22px; padding: 8px; background: rgba(255,255,255,.72); border: 3px solid rgba(255,255,255,.95);
   box-shadow: 0 6px 0 rgba(90,120,150,.16), 0 10px 22px rgba(60,90,120,.12); }
 .mg-gamecol.col-active { box-shadow: 0 0 0 4px #ffd23c, 0 6px 0 rgba(90,120,150,.16), 0 10px 22px rgba(60,90,120,.12); }
 .mg-gamehead { display: flex; align-items: center; gap: 8px; padding: 4px 6px 8px; }
@@ -44,17 +44,17 @@ const STYLE_TEXT = `
 .mg-mcard .m-title { font-size: clamp(13px, 1.22vw, 17px); font-weight: 900; line-height: 1.12; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .mg-mcard .m-veh { font-size: clamp(10px, .95vw, 12px); font-weight: 800; color: #7f8d9b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mg-mcard .m-mark { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: none; width: 42px; }
-.mg-mcard .m-star { font-size: 22px; line-height: 1; filter: grayscale(1); opacity: .35; }
-.mg-mcard .m-check { font-size: 15px; line-height: 1; opacity: .25; }
+/* v5.1.1: 미완료 미션은 밝은 빈 별만 표시(초록 체크 없음), 완료된 미션에만 ⭐+✅ */
+.mg-mcard .m-star { font-size: 22px; line-height: 1; }
+.mg-mcard .m-star.empty { color: #ffb24d; opacity: .95; font-weight: 900; }
+.mg-mcard .m-check { font-size: 15px; line-height: 1; }
 .mg-mcard.done { border-color: #9ee3ac; background: linear-gradient(180deg, #f6fff7, #e2f9e6); box-shadow: 0 3px 0 rgba(50,140,80,.25); }
-.mg-mcard.done .m-star { filter: none; opacity: 1; }
-.mg-mcard.done .m-check { opacity: 1; }
 
 /* ---------- 미션 화면 ---------- */
 .mg-mission { position: absolute; inset: 0; display: none; overflow: hidden; background: #22303a; }
 .mg-mission.open { display: block; }
 #mg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-.mg-top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; pointer-events: none; }
+.mg-top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; display: flex; align-items: flex-start; gap: 10px; padding: calc(10px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 10px calc(14px + env(safe-area-inset-left, 0px)); pointer-events: none; }
 .mg-top > * { pointer-events: auto; }
 .mg-titlewrap { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .mg-title { padding: 7px 22px; border-radius: 999px; background: rgba(255,255,255,.95); border: 3px solid #fff; box-shadow: 0 4px 0 rgba(80,60,30,.22), 0 6px 16px rgba(0,0,0,.16);
@@ -70,7 +70,7 @@ const STYLE_TEXT = `
   background: rgba(255,255,255,.96); border: 3px solid #ffe0a8; color: #5a3a1e; font-weight: 900; font-size: clamp(15px, 1.5vw, 21px); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   box-shadow: 0 5px 16px rgba(0,0,0,.2); opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; }
 .mg-caption.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-.mg-actions { position: absolute; left: 0; right: 0; bottom: 12px; z-index: 7; display: flex; align-items: flex-end; justify-content: center; gap: 12px; padding: 0 116px; pointer-events: none; flex-wrap: nowrap; }
+.mg-actions { position: absolute; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 7; display: flex; align-items: flex-end; justify-content: center; gap: 12px; padding: 0 116px; pointer-events: none; flex-wrap: nowrap; }
 .mg-act { pointer-events: auto; border: 5px solid rgba(255,255,255,.95); border-radius: 28px; min-width: clamp(112px, 9.5vw, 150px); height: clamp(84px, 7.4vw, 104px); padding: 4px 14px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: #fff; font-weight: 900; font-size: clamp(15px, 1.35vw, 20px);
   text-shadow: 0 2px 4px rgba(0,0,0,.28); box-shadow: 0 6px 0 rgba(0,0,0,.22), 0 8px 18px rgba(0,0,0,.2); touch-action: manipulation; transition: transform .06s, filter .06s; }
@@ -90,7 +90,7 @@ const STYLE_TEXT = `
 .mg-act.t-cyan { background: radial-gradient(circle at 35% 25%, #86e7ef, #2ca9bd); }
 .mg-act.t-gray { background: radial-gradient(circle at 35% 25%, #c9cfd6, #8b96a3); }
 
-.mg-garage { position: absolute; left: 8px; top: 92px; bottom: 132px; z-index: 6; width: 96px; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+.mg-garage { position: absolute; left: calc(8px + env(safe-area-inset-left, 0px)); top: calc(92px + env(safe-area-inset-top, 0px)); bottom: calc(132px + env(safe-area-inset-bottom, 0px)); z-index: 6; width: 96px; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
 .mg-veh { pointer-events: auto; flex: 1; min-height: 0; max-height: 74px; border-radius: 16px; border: 3px solid rgba(255,255,255,.9); background: rgba(255,255,255,.88);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; color: #46607a; font-weight: 900; font-size: clamp(10px, .92vw, 13px);
   box-shadow: 0 3px 0 rgba(50,80,110,.2); padding: 2px; }
@@ -117,7 +117,7 @@ const STYLE_TEXT = `
 #mg-next { background: linear-gradient(180deg, #8de8a0, #2ea85a); }
 #mg-hub-btn { background: linear-gradient(180deg, #ffc36b, #f08a1c); }
 @media (max-width: 900px) {
-  .mg-garage { width: 76px; left: 6px; }
+  .mg-garage { width: 76px; left: calc(6px + env(safe-area-inset-left, 0px)); }
   .mg-actions { padding: 0 86px; gap: 8px; }
   .mg-veh { font-size: 10px; }
 }
@@ -361,7 +361,7 @@ export class MinigameHub {
             <span class="m-title">${esc(m.short)}</span>
             <span class="m-veh">${esc(sub)}</span>
           </span>
-          <span class="m-mark"><span class="m-star">⭐</span><span class="m-check">✅</span></span>
+          <span class="m-mark">${isDone ? '<span class="m-star">⭐</span><span class="m-check">✅</span>' : '<span class="m-star empty">☆</span>'}</span>
         </button>`;
       }).join('');
       return `<div class="mg-gamecol" data-game="${g.id}" style="--c:${g.color};--soft:${g.soft}">
@@ -514,10 +514,11 @@ export class MinigameHub {
   }
 
   // ---------- 저장 ----------
-  _save() {
+  _save(extra = null) {
     this.state.updatedAt = Date.now();
     const snapshot = cloneMeta(this.state);
-    const p = this.storage.updateMeta({ minigames: snapshot });
+    const patch = Object.assign({ minigames: snapshot }, extra || {});
+    const p = this.storage.updateMeta(patch);
     if (p && p.catch) p.catch((err) => console.warn('[minigames] 저장 실패', err && err.message));
     return p;
   }
@@ -553,7 +554,9 @@ export class MinigameHub {
     if (Array.isArray(opts.encyclopedia)) {
       for (const d of opts.encyclopedia) if (DINO_INFO[d] && !this.state.encyclopedia.includes(d)) this.state.encyclopedia.push(d);
     }
-    this._save();
+    // v5.1.1: 첫 완료 별은 홈·HUD와 같은 단일 별 총계(meta.stars)에도 함께 반영 → 화면 간 별 수 불일치 방지
+    const extra = first ? { stars: (Number(this.storage.getMeta().stars) || 0) + 1 } : null;
+    this._save(extra);
     if (opts.built || opts.decor) this._notifyBuilt();
     this.lastComplete = {
       id, first, starAwarded: first ? 1 : 0, totalStars: starTotal(this.state), message: message || '', at: Date.now(),

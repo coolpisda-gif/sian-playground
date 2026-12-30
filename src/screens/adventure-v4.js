@@ -51,14 +51,14 @@ const STYLE_TEXT = `
   box-shadow: 0 2px 0 rgba(120, 40, 140, .35);
 }
 .adv-buttons-left .adv-turn { width: clamp(92px, 8.4vw, 122px); height: clamp(92px, 8.4vw, 122px); font-size: clamp(34px, 3.4vw, 50px); }
-.adv-buttons-left { gap: 10px; bottom: 14px; left: 16px; }
-.adv-buttons-right { gap: 10px; bottom: 14px; right: 16px; }
+.adv-buttons-left { gap: 10px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); left: calc(16px + env(safe-area-inset-left, 0px)); }
+.adv-buttons-right { gap: 10px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); }
 .adv-pad-col .adv-round { width: clamp(90px, 8.2vw, 118px); height: clamp(90px, 8.2vw, 118px); font-size: clamp(34px, 3.4vw, 48px); }
 .adv-horn { width: clamp(98px, 9vw, 128px); height: clamp(98px, 9vw, 128px); }
 
 /* v4.1: 건물 앞 반응 구역 안내 배지 (탭해서 상호작용) */
 .adv4-building-badge {
-  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%) translateY(8px);
+  position: absolute; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(8px);
   z-index: 7; pointer-events: auto; cursor: pointer;
   border: 3px solid rgba(255,255,255,.95); border-radius: 999px;
   background: linear-gradient(180deg, rgba(255,250,235,.97), rgba(255,232,190,.95));
@@ -149,7 +149,7 @@ const STYLE_TEXT = `
 .adv4-mission-chip small { font-size: .82em; font-weight: 900; color: #a85a00; margin-left: 2px; }
 .adv4-mission-chip:active { transform: translateY(2px); }
 .adv4-zone-mission {
-  position: absolute; right: 14px; top: 170px; z-index: 7;
+  position: absolute; right: calc(14px + env(safe-area-inset-right, 0px)); top: calc(170px + env(safe-area-inset-top, 0px)); z-index: 7;
   border: 3px solid #fff; border-radius: 999px; padding: 9px 18px;
   background: linear-gradient(180deg, #d4f7dc, #7fd48f); color: #1f5a32;
   font-family: inherit; font-weight: 900; font-size: clamp(13px, 1.15vw, 17px);
@@ -159,7 +159,7 @@ const STYLE_TEXT = `
 }
 .adv4-zone-mission.show { visibility: visible; opacity: 1; transform: translateY(0); }
 .adv4-zone-mission:active { transform: translateY(3px); }
-@media (max-width: 900px) { .adv4-zone-mission { top: 138px; padding: 7px 12px; } }
+@media (max-width: 900px) { .adv4-zone-mission { top: calc(138px + env(safe-area-inset-top, 0px)); padding: 7px 12px; } }
 
 /* v5.1: 숨겨진 축하 카드가 캔버스 가운데 탭을 막지 않도록 — 보일 때만 포인트 이벤트 받음 */
 .adv4-celebrate-card { pointer-events: none; }
@@ -199,16 +199,19 @@ const STYLE_TEXT = `
 .adv4-bk-grid.eggs { grid-template-columns: repeat(3, 1fr); max-width: 560px; }
 .adv4-bk-grid.colored { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
 .adv4-bk-cell {
-  border-radius: 14px; border: 2.5px dashed #b8c9d6; background: rgba(255, 255, 255, .72);
+  border-radius: 14px; border: 2.5px dashed #d7dfe6; background: #fffdf8;
   padding: 6px 4px 5px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 1px;
-  filter: grayscale(1); opacity: .58; min-height: 56px; justify-content: center;
+  min-height: 56px; justify-content: center;
 }
-.adv4-bk-cell.got { filter: none; opacity: 1; border: 2.5px solid #66c97d; background: #f2fff3; box-shadow: 0 3px 0 rgba(60, 150, 90, .22); }
+.adv4-bk-cell:not(.got) .c-emoji { filter: grayscale(1) brightness(1.25); opacity: .34; }
+.adv4-bk-cell.got { border: 2.5px solid #66c97d; background: #f2fff3; box-shadow: 0 3px 0 rgba(60, 150, 90, .22); }
 .adv4-bk-cell.star.got { border-color: #ffc83c; background: #fffbe2; box-shadow: 0 3px 0 rgba(190, 130, 10, .25); }
 .adv4-bk-cell .c-emoji { font-size: clamp(20px, 1.9vw, 27px); line-height: 1.15; }
-.adv4-bk-cell .c-name { font-size: clamp(10px, .92vw, 12.5px); font-weight: 800; line-height: 1.15; }
+.adv4-bk-cell .c-name { font-size: clamp(10px, .92vw, 12.5px); font-weight: 800; line-height: 1.15; color: #6f8496; }
+.adv4-bk-cell.got .c-name { color: #27435a; }
 .adv4-bk-cell .c-mark { font-size: clamp(10px, .9vw, 12px); font-weight: 900; color: #3a9a58; }
-.adv4-bk-cell .c-id { font-size: clamp(9px, .8vw, 11px); font-weight: 900; color: #6d8aa3; }
+.adv4-bk-cell:not(.got) .c-mark { color: #a9bccb; }
+.adv4-bk-cell .c-id { font-size: clamp(9px, .8vw, 11px); font-weight: 900; color: #9fb2c2; }
 .adv4-bk-cell img { max-width: 100%; height: 74px; object-fit: contain; display: block; }
 .adv4-bk-empty { text-align: center; font-weight: 800; color: #7a6a4a; background: #fff8e2; border: 2px dashed #e9c97a; border-radius: 16px; padding: 10px; font-size: clamp(13px, 1.15vw, 16px); }
 .adv4-book-btns { display: flex; justify-content: center; gap: 10px; margin-top: 6px; }
@@ -222,13 +225,13 @@ const STYLE_TEXT = `
 
 /* 태블릿 가로모드 미세 조정 — 화면 중앙 시야를 가리지 않도록 */
 @media (max-width: 900px) {
-  .adv-buttons-left { gap: 8px; left: 10px; bottom: 10px; }
-  .adv-buttons-right { gap: 8px; right: 10px; bottom: 10px; }
-  .adv4-building-badge { bottom: 10px; padding: 7px 14px; }
+  .adv-buttons-left { gap: 8px; left: calc(10px + env(safe-area-inset-left, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .adv-buttons-right { gap: 8px; right: calc(10px + env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .adv4-building-badge { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 7px 14px; }
 }
 @media (min-width: 1600px) and (min-height: 1000px) {
-  .adv-buttons-left { left: 22px; bottom: 20px; gap: 12px; }
-  .adv-buttons-right { right: 22px; bottom: 20px; gap: 12px; }
+  .adv-buttons-left { left: calc(22px + env(safe-area-inset-left, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); gap: 12px; }
+  .adv-buttons-right { right: calc(22px + env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); gap: 12px; }
   .adv-minimap-wrap { width: 136px; height: 136px; }
   .adv-minimap { width: 136px; height: 136px; }
   .adv-hud { padding: 12px 18px; }
@@ -490,9 +493,9 @@ export async function mountAdventureV4(root, ctx) {
         const got = !!(mg.stars && mg.stars[m.id]);
         return `<div class="adv4-bk-cell${got ? ' got' : ''}" data-mission="${m.id}">
           <span class="c-id">${m.id}</span>
-          <span class="c-emoji" aria-hidden="true">${got ? m.emoji : '❔'}</span>
+          <span class="c-emoji" aria-hidden="true">${m.emoji}</span>
           <span class="c-name">${escHtml(m.short)}</span>
-          <span class="c-mark">${got ? '⭐ 완성!' : '아직 ···'}</span>
+          <span class="c-mark">${got ? '⭐ 완성!' : '···'}</span>
         </div>`;
       }).join('');
       return `<div class="adv4-bk-sec" data-game="${g.id}">
@@ -502,11 +505,11 @@ export async function mountAdventureV4(root, ctx) {
     }).join('');
     const starCells = Array.from({ length: STAR_TOTAL }, (_, i) => i + 1).map((n) => {
       const got = starSet.has(n);
-      return `<div class="adv4-bk-cell star${got ? ' got' : ''}" data-star="${n}"><span class="c-emoji">${got ? '⭐' : '☆'}</span><span class="c-mark">${got ? '모았어요!' : '···'}</span></div>`;
+      return `<div class="adv4-bk-cell star${got ? ' got' : ''}" data-star="${n}"><span class="c-emoji" aria-hidden="true">⭐</span><span class="c-mark">${got ? '모음!' : '···'}</span></div>`;
     }).join('');
     const eggCells = EGGS.map((e) => {
       const got = hatched.has(e.id);
-      return `<div class="adv4-bk-cell${got ? ' got' : ''}" data-egg="${e.id}"><span class="c-emoji">${got ? e.emoji : '🥚'}</span><span class="c-name">${escHtml(got ? e.baby : '숨은 알')}</span><span class="c-mark">${got ? '톡! 깼어요' : '···'}</span></div>`;
+      return `<div class="adv4-bk-cell${got ? ' got' : ''}" data-egg="${e.id}"><span class="c-emoji" aria-hidden="true">🥚</span><span class="c-name">${escHtml(got ? e.baby : '알')}</span><span class="c-mark">${got ? '톡!' : '···'}</span></div>`;
     }).join('');
     const coloredCells = coloredDinos.length
       ? `<div class="adv4-bk-grid colored">${coloredDinos.map((d) => `<div class="adv4-bk-cell got" data-colored="${escHtml(d.id)}"><img src="${escHtml(d.png)}" alt="${escHtml(d.name)}" draggable="false"><span class="c-name">🎨 ${escHtml(d.name)}</span></div>`).join('')}</div>`

@@ -7,6 +7,19 @@ import { playTick } from '../core/audio.js';
 // 화면을 오갔다 와도 마지막으로 고른 카테고리를 기억
 let activeCategory = 'all';
 
+// v5.1.1: 썸네일 로딩/실패 플레이스홀더 (큰 그림 실루엣 + 2~4글자 짧은 단어 — 시안이는 한글 문장을 읽지 않아요)
+const THUMB_PLACEHOLDER = `
+  <span class="thumb-ph" aria-hidden="true">
+    <svg class="thumb-sil" viewBox="0 0 64 64" focusable="false">
+      <path d="M32 6C20.5 6 12.5 22 12.5 36c0 12 8 20 19.5 20S51.5 48 51.5 36C51.5 22 43.5 6 32 6Z" fill="currentColor"/>
+      <circle cx="24.5" cy="33" r="4" fill="#fff" opacity=".5"/>
+      <circle cx="38" cy="26.5" r="3" fill="#fff" opacity=".5"/>
+      <circle cx="38" cy="43" r="4.4" fill="#fff" opacity=".5"/>
+      <path d="M19 22c2.6-6 7-10.5 12.5-11.2" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".45"/>
+    </svg>
+    <span class="thumb-word">불러옴</span>
+  </span>`;
+
 export async function mountSelect(root, ctx) {
   await ctx.storage.reloadMeta().catch(() => {});
   const meta = ctx.storage.getMeta();
@@ -31,13 +44,15 @@ export async function mountSelect(root, ctx) {
       : doing
         ? `<span class="doing-ribbon">🎨 색칠 중</span>`
         : '';
-    const thumbInner = done
-      ? `<img src="${img}" alt="${escapeHtml(d.ko)}" draggable="false">`
-      : `<img class="dino-bg" src="${img}" alt="" aria-hidden="true"><img class="dino-fg" src="${img}" alt="${escapeHtml(d.ko)}" draggable="false">`;
     const visible = inCategory(d, activeCategory);
+    /* v5.1.1: 썸네일은 <img> 한 장만 사용합니다.
+       (기존에는 blur 필터 복제 배경 + img 위 CSS mask 두 겹이었는데, 모바일 GPU 합성에서 검은 타일로 그려지는 문제가 있어 제거) */
+    const thumbInner = `${THUMB_PLACEHOLDER}
+          <img class="dino-pic" src="${img}" alt="${escapeHtml(d.ko)}" draggable="false" decoding="async">
+          <span class="thumb-retry" role="button" tabindex="0" aria-label="그림 다시 불러오기">🔄 다시!</span>`;
     return `
       <button class="dino-card ${done ? 'is-done' : ''}" type="button" data-id="${d.id}" data-group="${d.badge.type}" aria-label="${escapeHtml(d.ko)} 색칠하기${done ? ' (완성)' : ''}" ${visible ? '' : 'hidden'}>
-        <div class="dino-thumb ${done ? 'painted' : ''}">
+        <div class="dino-thumb${done ? ' painted' : ''}">
           ${thumbInner}
           ${ribbon}
         </div>
@@ -57,9 +72,9 @@ export async function mountSelect(root, ctx) {
         <button class="icon-btn" id="sel-back" type="button">← 처음으로</button>
         <h1 class="screen-title">🦖 어떤 공룡을 색칠할까?</h1>
         <div class="topbar-right">
-          <button class="pill gallery-pill" id="sel-gallery" type="button">
+          <button class="pill gallery-pill" id="sel-gallery" type="button" aria-label="내 공룡 도감 열기">
             <span class="pill-star" aria-hidden="true">⭐</span><b>${meta.stars}</b>
-            <span class="pill-sep">·</span><span>내 공룡 도감</span>
+            <span class="pill-sep">·</span><span>도감</span>
           </button>
           ${parentButtonHTML()}
         </div>
@@ -79,6 +94,61 @@ export async function mountSelect(root, ctx) {
     playTick();
     ctx.navigate('#/gallery');
   });
+
+  // ---------- v5.1.1: 썸네일 로딩/오류 처리 (디코딩이 끝난 뒤에만 보여 주고, 실패하면 '다시!' 로 재시도) ----------
+  const wireThumb = (card) => {
+    const thumb = card.querySelector('.dino-thumb');
+    const img = card.querySelector('.dino-pic');
+    const retry = card.querySelector('.thumb-retry');
+    if (!thumb || !img) return;
+    let tries = 0;
+    const finish = (ok) => {
+      thumb.classList.remove('is-loading');
+      thumb.classList.toggle('is-loaded', ok);
+      thumb.classList.toggle('is-error', !ok);
+    };
+    const onLoaded = () => {
+      // naturalWidth === 0 이면 아직 디코딩 전 — decode() 후 표시
+      if (!img.naturalWidth) { finish(false); return; }
+      if (typeof img.decode === 'function') {
+        img.decode().then(() => finish(true)).catch(() => finish(!!img.naturalWidth));
+      } else {
+        finish(true);
+      }
+    };
+    const reload = () => {
+      thumb.classList.remove('is-loaded', 'is-error');
+      thumb.classList.add('is-loading');
+      const raw = img.dataset.src || img.getAttribute('src') || '';
+      img.dataset.src = raw;
+      if (raw.startsWith('data:')) {
+        img.src = raw; // 데이터 URL 은 쿼리를 붙이면 깨져요
+        return;
+      }
+      const sep = raw.includes('?') ? '&' : '?';
+      img.src = tries > 0 ? `${raw}${sep}r=${tries}` : raw;
+    };
+    img.addEventListener('load', onLoaded);
+    img.addEventListener('error', () => finish(false));
+    img.dataset.src = img.getAttribute('src') || '';
+    // innerHTML 직후 이미 로드가 끝난 경우(캐시)도 처리
+    if (img.complete) {
+      if (img.naturalWidth > 0) onLoaded(); else finish(false);
+    } else {
+      thumb.classList.add('is-loading');
+    }
+    retry.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      playTick();
+      tries += 1;
+      reload();
+    });
+    retry.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); retry.click(); }
+    });
+  };
+  root.querySelectorAll('.dino-card').forEach(wireThumb);
 
   const scroll = root.querySelector('#dino-scroll');
   const applyFilter = (catId) => {
@@ -104,7 +174,9 @@ export async function mountSelect(root, ctx) {
   scroll.scrollTop = 0;
 
   root.querySelectorAll('.dino-card').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      // '다시!' 재시도 버튼은 색칠 화면으로 이동하지 않음
+      if (e.target && e.target.closest && e.target.closest('.thumb-retry')) return;
       playTick();
       ctx.navigate('#/paint/' + btn.dataset.id);
     });
