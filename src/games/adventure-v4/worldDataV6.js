@@ -14,7 +14,7 @@
 //  6) 별 10개 축하 · 건물 4곳 상호작용(interact) · 숨은 공룡 알 3개(EGGS) · 탐험 구역(ZONES)
 //  7) 디버그 모드(debug) · 겹치는 충돌 영역 0 · HUD 여백
 
-export const APP_BUILD = '6.0.0-island';
+export const APP_BUILD = '6.3.0-island';
 
 export const WORLD = {
   w: 2400,
@@ -28,11 +28,14 @@ export const WORLD = {
 
 export const SCALE = {
   unitPx: 1,          // 1 월드 단위 = 1 px
-  carHeight: 158,     // 자동차 스프라이트 높이(세계 px)
-  carWidth: 190,      // 자동차 대략 폭(세계 px)
-  dinoScale: 0.96,    // 공룡 공통 배율 (전 구역 동일) — 1280×800 화면에서도 머리·말풍선까지 여유 있게
-  dinoBase: {         // 기준 높이(px) — SCALE.dinoScale 을 곱해 최종 높이
-    brachio: 310, trike: 238, trex: 172, stego: 150, ptera: 150, para: 176, ankylo: 132, raptor: 146,
+  // v6.3: 시야 100%(1280×720 zoom 0.80 · 월드 뷰 1600×900) 유지 + 자동차 축소(화면 높이 약 14%) + 대표 공룡 확대(자동차 대비 2.0~2.1배)
+  carHeight: 130,     // 자동차 스프라이트 높이(세계 px) — 100% 시야에서 화면 높이 약 101px(14.0%)
+  carWidth: 156,      // 자동차 대략 폭(세계 px)
+  targetCarScreenPct: { min: 12, max: 15, aim: 14 },   // 화면 높이 720px 기준 목표 %
+  targetDinoCarRatio: { min: 2.0, max: 2.25 },         // 대표 공룡(트리케라·스테고·파라·브라키오·티라노 등) / 자동차 높이 비율
+  dinoScale: 0.96,    // 공룡 공통 배율 (전 구역 동일)
+  dinoBase: {         // 기준 높이(px) — SCALE.dinoScale 을 곱해 최종 높이. v6.3: 자동차 대비 약 2.0~2.1배로 확대
+    brachio: 430, trike: 330, trex: 280, stego: 272, ptera: 285, para: 268, ankylo: 278, raptor: 265,
   },
   dinoAspect: {       // 스프라이트 가로/세로 비율 (에셋 실측 — 경계·화면 여유 계산용)
     brachio: 1.105, trike: 0.971, trex: 0.792, stego: 1.147, ptera: 1.651, para: 0.873, ankylo: 1.641, raptor: 0.953,
@@ -64,7 +67,7 @@ export const RIVER = {
 };
 
 // ---------- 도로 (v6.1: 구불구불한 주 탐험 루프 + 지름길 3개 + 보상형 샛길 2개) ----------
-// kind: asphalt(캠프·구조 거점 앞 짧은 구간만) · gravel(자갈길) · dirt(흙길) · sandroad(모래길)
+// v6.3: 아스팔트 0% — 캠프 앞 camp_st 도 흙길(dirt)로 전환. kind: gravel(자갈길) · dirt(흙길) · sandroad(모래길) (asphalt 는 더 이상 쓰지 않음)
 function catmullRom(pts, seg, closed) {
   const out = [];
   const n = pts.length;
@@ -89,7 +92,7 @@ function catmullRom(pts, seg, closed) {
 //  - 지름길: shortcut_meadow(캠프↔초원) · shortcut_east(캠프↔해변) · nw(정글↔폭포 계곡, 나무다리 2개)
 //  - 보상형 샛길(막다른 길): spur_fossil(화석 발굴 구덩이) · spur_nest(알 둥지 모래 언덕)
 const _roadsDef = [
-  { id: 'camp_st', kind: 'asphalt', role: 'drive', label: '🚙 캠프 주차 아치', width: 104, closed: false,
+  { id: 'camp_st', kind: 'dirt', role: 'drive', label: '🚙 캠프 광장 흙길', width: 104, closed: false,
     ctrl: [[988, 774], [1050, 712], [1120, 676], [1200, 663], [1280, 676], [1352, 712], [1414, 774]] },
   // ----- 주 탐험 루프 (6구간) -----
   { id: 'loop_nw', kind: 'dirt', role: 'trail', label: '🥾 폭포 계곡 숲길', width: 96, closed: false,
@@ -388,7 +391,7 @@ export function bridgeDeckCenter(p = PROPS.find((q) => q.kind === 'bridge')) {
 export const DINO_DEFS = [
   {
     id: 'brachio', name: '브라키오사우루스', nick: '브라키오', emoji: '🦕', mode: 'glb', glb: 'brachio', voiceKey: 'greet_brachio',
-    home: { x: 690, z: 470 }, h: Math.round(SCALE.dinoBase.brachio * SCALE.dinoScale), greetRadius: 195, lookRadius: 360, hornRadius: 430,
+    home: { x: 740, z: 444 }, h: Math.round(SCALE.dinoBase.brachio * SCALE.dinoScale), greetRadius: 195, lookRadius: 360, hornRadius: 430,
     hover: 0, idleFlip: false, tint: '#37b26b',
     greetStyle: 'neckSway', greetShout: '길쭉 목 인사~', greetLine: '안녕!',
   },
@@ -439,7 +442,7 @@ export const DINO_DEFS = [
 export const GREET_TIME = 2.7;
 export const GREET_COOLDOWN = 4.2;
 export const GREET_BOUNCE_HZ = 3.6;     // (참고) 기본 깡총 리듬
-export const WANDER_RADIUS = 34;        // 대기 중 천천히 배회하는 반경
+export const WANDER_RADIUS = 48;        // v6.3: 대기 중 배회 반경 확대(생동감 — 천천히 두리번거리며 걷는다)
 
 // 공룡↔자동차 상호작용은 장애물과 완전 별도! (부딪혀 튕기거나 끼지 않음)
 export const INTERACTION = {

@@ -1814,6 +1814,23 @@ export class AdventureV6Engine {
 
   // v4.1: 지면 레이어 — 나무다리 · 꽃 · 공룡 발자국 힌트 · 타이어 자국 · 해변 물결 파문 · 깨진 껍데기
   // v6.2: 탭-투-무브 안내 — 밝은 점선 경로(차 → 남은 경로 → 목적지) + 반투명 원형 터치 링
+  // v6.3: 탭 이동 경로를 부드러운 곡선으로 — Chaikin 코너 자르기(제어 다각형 안쪽으로만 휘어 장애물 관통 없음)
+  _guideSpline(px, pz, path) {
+    let pts = [{ x: px, z: pz }];
+    for (let i = this.autoIdx; i < path.length; i++) pts.push({ x: path[i].x, z: path[i].z });
+    if (pts.length < 3) return pts;
+    for (let pass = 0; pass < 3; pass++) {
+      const out = [pts[0]];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        out.push({ x: a.x * 0.75 + b.x * 0.25, z: a.z * 0.75 + b.z * 0.25 });
+        out.push({ x: a.x * 0.25 + b.x * 0.75, z: a.z * 0.25 + b.z * 0.75 });
+      }
+      out.push(pts[pts.length - 1]);
+      pts = out;
+    }
+    return pts;
+  }
   _drawTapGuide(ctx) {
     const c = this.car;
     const ring = this.ring;
@@ -1822,12 +1839,14 @@ export class AdventureV6Engine {
     ctx.save();
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     if (path && path.length) {
+      const curve = this._guideSpline(c.x, c.z, path);
+      this.autoCurveLen = curve.length;
       ctx.beginPath();
-      ctx.moveTo(c.x, c.z);
-      for (let i = this.autoIdx; i < path.length; i++) ctx.lineTo(path[i].x, path[i].z);
-      // 부드러운 흰 테두리 + 노란 점선 (점선이 천천히 목적지 쪽으로 흐름)
-      ctx.strokeStyle = 'rgba(255,255,255,0.82)'; ctx.lineWidth = 14; ctx.setLineDash([]); ctx.stroke();
-      ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 7; ctx.setLineDash([18, 14]); ctx.lineDashOffset = -this.time * 56; ctx.stroke();
+      ctx.moveTo(curve[0].x, curve[0].z);
+      for (let i = 1; i < curve.length; i++) ctx.lineTo(curve[i].x, curve[i].z);
+      // 부드러운 흰 테두리 + 노란 점선 (굽은 길을 따라 흐르는 점선 — 100% 시야에서도 또렷하게 16/8px)
+      ctx.strokeStyle = 'rgba(255,255,255,0.86)'; ctx.lineWidth = 16; ctx.setLineDash([]); ctx.stroke();
+      ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 8; ctx.setLineDash([20, 15]); ctx.lineDashOffset = -this.time * 60; ctx.stroke();
       ctx.setLineDash([]);
     }
     if (ring) {
@@ -1836,12 +1855,12 @@ export class AdventureV6Engine {
       if (fade > 0) {
         ctx.globalAlpha = fade;
         // 바깥 반투명 원 + 흰 테두리
-        ctx.beginPath(); ctx.arc(ring.x, ring.z, 42 * pulse, 0, TAU);
+        ctx.beginPath(); ctx.arc(ring.x, ring.z, 48 * pulse, 0, TAU);
         ctx.fillStyle = 'rgba(255,255,255,0.30)'; ctx.fill();
-        ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.96)'; ctx.stroke();
+        ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(255,255,255,0.96)'; ctx.stroke();
         // 안쪽 노란 점선 링 (천천히 도는 느낌)
-        ctx.beginPath(); ctx.arc(ring.x, ring.z, 27 * pulse, 0, TAU);
-        ctx.lineWidth = 5; ctx.strokeStyle = '#ffd23c'; ctx.setLineDash([10, 8]); ctx.lineDashOffset = this.time * 42; ctx.stroke();
+        ctx.beginPath(); ctx.arc(ring.x, ring.z, 31 * pulse, 0, TAU);
+        ctx.lineWidth = 6; ctx.strokeStyle = '#ffd23c'; ctx.setLineDash([11, 9]); ctx.lineDashOffset = this.time * 42; ctx.stroke();
         ctx.setLineDash([]);
         // 가운데 점
         ctx.beginPath(); ctx.arc(ring.x, ring.z, 7, 0, TAU); ctx.fillStyle = '#ffd23c'; ctx.fill();
@@ -2007,6 +2026,7 @@ export class AdventureV6Engine {
     ctx.save();
     ctx.translate(x, zBottom - (o.extraY || 0));
     if (o.rot) ctx.rotate(o.rot);
+    if (o.skewX) ctx.transform(1, 0, o.skewX, 1, 0, 0);   // v6.3: 꼬리·머리 미세 흔들림(위쪽이 살짝 기우는 전단)
     ctx.scale((o.flip ? -1 : 1) * (o.scaleX || 1), o.scaleY || 1);
     if (o.alpha != null) ctx.globalAlpha = o.alpha;
     ctx.drawImage(img, -w / 2, -h, w, h);
@@ -2346,18 +2366,25 @@ export class AdventureV6Engine {
     const t = this.time + d.phase;
     const greet = d.greetT > 0;
     const ge = d.greetElapsed; // 인사 경과 시간
-    // 숨쉬기 스쿼시&스트레치
-    const breath = Math.sin(t * 2.0) * 0.022;
-    let scaleY = 1 + breath, scaleX = 1 - breath * 0.7;
+    // v6.3 생동감: 숨쉬기 스쿼시&스트레치(살짝 깊게) + 꼬리/머리 미세 흔들림(전단) + 배회 중 통통 튀기·고개 끄덕임
+    const breath = Math.sin(t * 1.9) * 0.03;
+    let scaleY = 1 + breath, scaleX = 1 - breath * 0.72;
     let extraY = def.hover + Math.sin(t * 1.8) * (def.hover ? 7 : 0);
     let rot = 0, shiftX = 0, shiftZ = 0, spinFlip = false;
-    // 걷기 바운스 (대기 중 배회할 때)
+    let skewX = Math.sin(t * 1.35) * 0.026 + Math.sin(t * 3.1 + 0.7) * 0.008;
+    // 걷기 바운스 (대기 중 배회할 때) — 한 걸음씩 통통 + 가끔 신나게 폴짝
     const wandering = (d.state === 'idle');
-    const bounce = wandering ? Math.abs(Math.sin(t * 2.6)) * 6 : 0;
+    const step = Math.abs(Math.sin(t * 2.6));
+    const hopCycle = Math.pow(Math.max(0, Math.sin(t * 0.9 + d.phase)), 6);
+    const bounce = wandering ? step * 7 + hopCycle * 12 : 0;
     extraY += bounce;
-    if (wandering) rot = Math.sin(t * 2.6) * 0.035;
+    if (wandering) {
+      rot = Math.sin(t * 2.6) * 0.04;
+      skewX += Math.sin(t * 2.6 + 0.5) * 0.022;
+    }
     const peck = wandering ? Math.max(0, Math.sin(t * 0.55)) : 0;
-    rot += peck * 0.03;
+    rot += peck * 0.035;
+    skewX += peck * 0.02;
     // v4.1: 인사 중 — 공룡 8종 각각 다른 인사 동작 (greetPoseFor)
     if (greet) {
       const pose = greetPoseFor(def.greetStyle, ge);
@@ -2391,6 +2418,7 @@ export class AdventureV6Engine {
         ctx.save();
         ctx.translate(px, pz - extraY);
         ctx.rotate(rot);
+        if (skewX) ctx.transform(1, 0, skewX, 1, 0, 0);
         ctx.scale(scaleX * (spinFlip ? -1 : 1), scaleY);
         ctx.drawImage(img, -meta.anchorX * sc, -meta.anchorY * sc, drawW, drawH);
         ctx.restore();
@@ -2401,7 +2429,7 @@ export class AdventureV6Engine {
     } else {
       // ---------- L3: 2.5D 공룡 스프라이트 (좌우 플립) ----------
       this._drawSprite(ctx, this.images[def.sprite], px, pz, def.h, {
-        flip: spinFlip ? !d.flip : d.flip, rot, extraY, scaleX, scaleY,
+        flip: spinFlip ? !d.flip : d.flip, rot, extraY, scaleX, scaleY, skewX,
       });
     }
     // 인사 중 말풍선 (공룡 고유 감탄사)
@@ -3303,6 +3331,13 @@ function paintTerrain(ctx) {
   }
 }
 
+// v6.3: '#rrggbb' + 알파 → rgba()
+function hexToRgba(hex, a) {
+  const h = hex.startsWith('#') ? hex.slice(1) : hex;
+  const v = parseInt(h.length === 3 ? h.split('').map((c) => c + c).join('') : h, 16);
+  return `rgba(${(v >> 16) & 255}, ${(v >> 8) & 255}, ${v & 255}, ${a})`;
+}
+
 // 도로 한 곳의 끝(또는 시작) 전환 구간을 재질 색 페이드 + 자갈/모래 알갱이 + 풀 포기로 블렌딩
 // v6.1: 다른 도로와 이어지는 끝(join)은 상대 재질색으로만 부드럽게 페이드(잔디 포기 없음),
 //       같은 재질 이음은 페이드 없음, 막다른 끝(보상형 샛길)만 잔디로 돌아가는 페이드를 그립니다.
@@ -3315,7 +3350,41 @@ function paintRoadTransition(ctx, road, fromStart) {
   const rnd = mulberry32((road.id + (fromStart ? ':s' : ':e')).split('').reduce((a, c) => (a * 33 + c.charCodeAt(0)) | 0, 11) >>> 0);
   const seq = [];
   for (let i = 0; i < n; i++) seq.push(fromStart ? i : n - 1 - i);
-  const blend = join ? (join.tint || '#d1a066') : (road.kind === 'sandroad' ? '#f7e4b0' : road.kind === 'dirt' ? '#8ad46a' : road.kind === 'gravel' ? '#d6b27a' : '#d3a970');
+  const blend = join ? (join.tint || '#d1a066') : (road.kind === 'sandroad' ? '#f3e0a8' : road.kind === 'dirt' ? '#cf9f63' : road.kind === 'gravel' ? '#d0b98e' : '#cfa469');
+  // v6.3: 동그란 점(원) 겹침 대신 도로 폭 전체를 덮는 '재질 그라데이션 리본' —
+  //   이음매(join) 끝은 상대 재질색이 진하고 안쪽(T px)으로 갈수록 투명해져 교차부 경계가 자연스럽다.
+  {
+    const ribbon = [{ x: pts[seq[0]][0], z: pts[seq[0]][1] }];
+    let accR = 0;
+    for (let j = 1; j < seq.length; j++) {
+      const p = pts[seq[j]], q = pts[seq[j - 1]];
+      const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      if (accR + d >= T) {
+        const t = d > 0 ? Math.max(0, T - accR) / d : 0;
+        ribbon.push({ x: q[0] + (p[0] - q[0]) * t, z: q[1] + (p[1] - q[1]) * t });
+        break;
+      }
+      accR += d;
+      ribbon.push({ x: p[0], z: p[1] });
+    }
+    if (ribbon.length >= 2) {
+      const A = ribbon[0], B2 = ribbon[ribbon.length - 1];
+      const g = ctx.createLinearGradient(A.x, A.z, B2.x, B2.z);
+      const a0 = join ? 0.95 : 0.9;
+      g.addColorStop(0, hexToRgba(blend, a0));
+      g.addColorStop(0.4, hexToRgba(blend, a0 * 0.56));
+      g.addColorStop(0.75, hexToRgba(blend, a0 * 0.2));
+      g.addColorStop(1, hexToRgba(blend, 0));
+      ctx.save();
+      ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+      ctx.strokeStyle = g; ctx.lineWidth = road.width;
+      ctx.beginPath();
+      ctx.moveTo(ribbon[0].x, ribbon[0].z);
+      for (let i = 1; i < ribbon.length; i++) ctx.lineTo(ribbon[i].x, ribbon[i].z);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
   let acc = 0;
   ctx.save();
   for (let j = 0; j < seq.length; j++) {
@@ -3327,10 +3396,6 @@ function paintRoadTransition(ctx, road, fromStart) {
     const pa = pts[Math.max(0, seq[j] - 1)], pb = pts[Math.min(n - 1, seq[j] + 1)];
     const tx = pb[0] - pa[0], tz = pb[1] - pa[1], tl = Math.hypot(tx, tz) || 1;
     const nx = -tz / tl, nz = tx / tl;
-    // 1) 재질 색 페이드 (도로 끝일수록 바깥/이음 재질 색이 진해짐)
-    ctx.globalAlpha = (join ? 0.92 : 0.78) * a;
-    ctx.fillStyle = blend;
-    ctx.beginPath(); ctx.arc(p[0], p[1], join ? half + 7 : half * (0.95 + 0.05 * (1 - k)), 0, TAU); ctx.fill();
     // 2) 알갱이 (자갈·모래 점)
     const dots = road.kind === 'sandroad' ? 4 : 6;
     for (let q = 0; q < dots; q++) {

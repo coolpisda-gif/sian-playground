@@ -115,7 +115,7 @@ export function sayVoice(text, opts = {}) {
   if (!opts.force && now - lastSpeakAt < 180) return { spoken: false, source: 'throttle' };
   lastSpeakAt = now;
   stopVoice();
-  if (opts.voiceKey) return playVoiceKey(opts.voiceKey, text || '');
+  if (opts.voiceKey) return playVoiceKey(opts.voiceKey, text || '', opts.dir || VOICE_DIR);
   if (opts.mp3Key) {
     try {
       if (!currentAudio) { currentAudio = new Audio(); currentAudio.preload = 'auto'; currentAudio.setAttribute('playsinline', ''); }

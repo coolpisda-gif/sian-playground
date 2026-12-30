@@ -6,6 +6,8 @@ import {
 import { loadMinigameAssets } from './assets.js';
 import { sayVoice, playVoiceKey, playMissionVoice, playCelebrateMp3, sfx, unlockMinigameAudio, setMinigameMuted, isMinigameMuted, stopVoice } from './audio.js';
 import { MISSION_CLASSES } from './missions/index.js';
+// v6.3: 19개 미션 원터치 단순화(#/adventure-v6-island 전용 — hub 옵션 oneTouch=true 일 때만 사용, 본 경로 v5.2 는 기존 그대로)
+import { ONETOUCH_CLASSES } from './missions/onetouch.js';
 
 const STYLE_ID = 'mg-style';
 
@@ -108,6 +110,15 @@ const STYLE_TEXT = `
 .mg-act.t-cyan { background: radial-gradient(circle at 35% 25%, #86e7ef, #2ca9bd); }
 .mg-act.t-gray { background: radial-gradient(circle at 35% 25%, #c9cfd6, #8b96a3); }
 
+/* v6.3: 19개 미션 원터치 모드 — 큰 그림 + 2~4글자 핵심 버튼 1개만 (차고·진행바 숨김 · 버튼 크게) */
+.mg-root.onetouch .mg-garage { display: none !important; }
+.mg-root.onetouch .mg-progress-row { display: none; }
+.mg-root.onetouch .mg-actions { padding: 0 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+.mg-root.onetouch .mg-act.big { min-width: clamp(230px, 25vw, 360px); height: clamp(112px, 11.4vw, 156px); border-radius: 999px; flex-direction: row; gap: 12px;
+  font-size: clamp(32px, 3.3vw, 48px); letter-spacing: -.01em; }
+.mg-root.onetouch .mg-act.big .a-emoji { font-size: clamp(42px, 4.4vw, 64px); }
+.mg-root.onetouch .mg-act.off { filter: saturate(.9) opacity(.92); }
+.mg-root.onetouch .mg-caption { bottom: 176px; }
 .mg-garage { position: absolute; left: calc(8px + env(safe-area-inset-left, 0px)); top: calc(92px + env(safe-area-inset-top, 0px)); bottom: calc(132px + env(safe-area-inset-bottom, 0px)); z-index: 6; width: 96px; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
 .mg-veh { pointer-events: auto; flex: 1; min-height: 0; max-height: 74px; border-radius: 16px; border: 3px solid rgba(255,255,255,.9); background: rgba(255,255,255,.88);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; color: #46607a; font-weight: 900; font-size: clamp(10px, .92vw, 13px);
@@ -167,6 +178,7 @@ export class MinigameHub {
     this.storage = opts.storage;
     this.container = opts.container; // #app root (sibling of .adv-play)
     this.playRoot = opts.playRoot;   // .adv-play (숨김용)
+    this.oneTouch = !!opts.oneTouch; // v6.3: 미션 원터치 단순화 모드 (v6 테스트 경로만 true)
     this.onOpenChange = typeof opts.onOpenChange === 'function' ? opts.onOpenChange : () => {};
     ensureStyle();
 
@@ -196,7 +208,7 @@ export class MinigameHub {
 
     this.root = document.createElement('div');
     this.root.id = 'mg-root';
-    this.root.className = 'mg-root';
+    this.root.className = 'mg-root' + (this.oneTouch ? ' onetouch' : '');
     this.root.setAttribute('aria-hidden', 'true');
     this.root.innerHTML = this._template();
     this.container.appendChild(this.root);
@@ -450,7 +462,7 @@ export class MinigameHub {
     // v5.2: 미션 카드를 탭하는 순간(사용자 제스처 안) 미션 안내 MP3 1회 재생 — Android 자동재생 차단 우회
     this.playMissionVoice(def);
 
-    const Cls = MISSION_CLASSES[id];
+    const Cls = (this.oneTouch && ONETOUCH_CLASSES[id]) || MISSION_CLASSES[id];
     const canvas = this.canvas;
     try {
       this.mission = new Cls({ id, canvas, images: this.images, hub: this });
@@ -633,8 +645,10 @@ export class MinigameHub {
     // v5.1: 짧고 밝은 한국어 칭찬 음성 MP3 (완료 1 ↔ 완료 2 번갈아)
     // v5.2: 긴 완료 문장 대신 짧은 그림+단어 자막 + 기존 칭찬 음성(새 문장 패널 없음)
     this._completeVoiceCount++;
-    const vkey = this._completeVoiceCount % 2 === 1 ? 'mg_complete_1' : 'mg_complete_2';
-    const vres = sayVoice(message || '우와! 해냈어요!', { force: true, voiceKey: vkey });
+    // v6.3: 원터치 미션은 미션별 짧은 완료 음성(opts.voiceKey + opts.voiceDir, assets/v53/voice/ot_<ID>.mp3)을 재생.
+    //       옵션이 없으면 기존 v5.1 칭찬 음성(mg_complete_1/2) 그대로.
+    const vkey = opts.voiceKey || (this._completeVoiceCount % 2 === 1 ? 'mg_complete_1' : 'mg_complete_2');
+    const vres = sayVoice(message || '우와! 해냈어요!', { force: true, voiceKey: vkey, dir: opts.voiceDir });
     this._lastVoice = vres;
     this.setCaption('성공! ⭐', 3000);
     // 19/19 마지막 미션을 처음 해냈으면 잠시 뒤 황금 왕관 축하 음성
