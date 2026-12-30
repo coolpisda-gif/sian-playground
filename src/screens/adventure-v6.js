@@ -157,7 +157,8 @@ const STYLE_TEXT = `
   position: absolute; right: calc(14px + env(safe-area-inset-right, 0px)); top: calc(170px + env(safe-area-inset-top, 0px)); z-index: 7;
   display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none;
 }
-.adv4-zone-mission {
+.adv4-zone-missions .adv4-zone-mission, .adv4-zone-mission {
+  position: static; right: auto; top: auto;
   border: 3px solid #fff; border-radius: 999px; padding: 9px 18px;
   background: linear-gradient(180deg, #d4f7dc, #7fd48f); color: #1f5a32;
   font-family: inherit; font-weight: 900; font-size: clamp(13px, 1.15vw, 17px);
@@ -316,7 +317,9 @@ const STYLE_TEXT = `
 `;
 
 function ensureStyle() {
-  if (document.getElementById(STYLE_ID)) return;
+  const old = document.getElementById(STYLE_ID);
+  // v6.2: v4 화면 스타일(adv4-style)이 같은 이름의 규칙을 갖고 있어도 항상 뒤에 오도록 head 끝으로 이동
+  if (old) { document.head.appendChild(old); return; }
   const st = document.createElement('style');
   st.id = STYLE_ID;
   st.textContent = STYLE_TEXT;
