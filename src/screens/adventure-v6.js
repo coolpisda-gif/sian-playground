@@ -410,16 +410,25 @@ export async function mountAdventureV6(root, ctx) {
     if (near) {
       const W = window.innerWidth, H = window.innerHeight;
       const bw = nearActBtn.offsetWidth || 110, bh = nearActBtn.offsetHeight || 110;
-      const tl = engine.designToClient(nearD.box.x0, nearD.box.y0), br = engine.designToClient(nearD.box.x1, nearD.box.y1);
-      const rect = { x0: tl.x, x1: br.x, y0: tl.y, y1: br.y };
+      // v6.3: 가장 가까운 공룡뿐 아니라 화면의 모든 공룡 몸통(사각형)을 피한다 — btn 자리는 세 후보 중 '가장 여유 있는' 곳
+      const rects = st.dinos.map((d) => {
+        const tl = engine.designToClient(d.box.x0, d.box.y0), br = engine.designToClient(d.box.x1, d.box.y1);
+        return { x0: tl.x, x1: br.x, y0: tl.y, y1: br.y };
+      });
+      const ct = engine.designToClient(st.car.box.x0, st.car.box.y0), cb2 = engine.designToClient(st.car.box.x1, st.car.box.y1);
+      rects.push({ x0: ct.x - 6, x1: cb2.x + 6, y0: ct.y, y1: cb2.y + 10, car: true });
       const y = H - 26 - bh / 2;
       const cands = [{ k: 'c', x: W * 0.5 }, { k: 'l', x: W * 0.14 }, { k: 'r', x: W * 0.86 }];
       let best = cands[0], bsc = -1e9;
       for (const c of cands) {
-        const dx = Math.max(rect.x0 - c.x, 0, c.x - rect.x1), dy = Math.max(rect.y0 - y, 0, y - rect.y1);
-        const gap = Math.hypot(dx, dy) - bw / 2;
+        let minGap = 1e9;
+        for (const rect of rects) {
+          const dx = Math.max(rect.x0 - c.x, 0, c.x - rect.x1), dy = Math.max(rect.y0 - y, 0, y - rect.y1);
+          const gap = Math.hypot(dx, dy) - bw / 2 - (rect.car ? 10 : 0);
+          if (gap < minGap) minGap = gap;
+        }
         const inView = c.x - bw / 2 >= 6 && c.x + bw / 2 <= W - 6;
-        const sc = gap + (inView ? 0 : -1e6);
+        const sc = Math.min(minGap, 400) + (inView ? 0 : -1e6);
         if (sc > bsc) { bsc = sc; best = c; }
       }
       if (best.k !== nearSlot) {
