@@ -102,6 +102,7 @@ export async function openParentMenu(ctx) {
         <h3>보관용 화면</h3>
         <button class="pm-legacy-btn" id="pm-legacy-3d" type="button">🦕 이전 3D 공룡섬 열기</button>
         <p class="pm-hint">v3.0.1 시절 3D 공룡섬(구버전)이에요. 평소에는 위의 GAME 02 카드로 최신 2.5D 공룡섬을 열어요.</p>
+        <button class="pm-v6-test" id="pm-v6-test" type="button" style="margin-top:8px;font-size:12px;opacity:.82;background:none;border:1px dashed rgba(120,90,40,.45);border-radius:999px;padding:4px 12px;color:#7a5a2a;cursor:pointer;">🏝️ 새 공룡섬 맵 테스트</button>
       </section>
       <div class="pm-msg" id="pm-msg" role="status"></div>
     </div>`;
@@ -143,6 +144,16 @@ export async function openParentMenu(ctx) {
       playTick();
       close();
       ctx.navigate('#/adventure');
+    });
+  }
+
+  // ---- v6 테스트 경로(새 공룡섬 맵) 작은 링크 ----
+  const v6Btn = $('#pm-v6-test');
+  if (v6Btn) {
+    v6Btn.addEventListener('click', () => {
+      playTick();
+      close();
+      ctx.navigate('#/adventure-v6-island');
     });
   }
 

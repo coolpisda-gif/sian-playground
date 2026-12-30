@@ -87,6 +87,16 @@ const STYLE_TEXT = `
 .mg-act.big .a-emoji { font-size: clamp(32px, 3vw, 44px); }
 .mg-act:active, .mg-act.pressed { transform: translateY(4px) scale(.96); filter: brightness(1.1); box-shadow: 0 2px 0 rgba(0,0,0,.22); }
 .mg-act.off { filter: grayscale(.8) opacity(.6); }
+/* v6: 3~4세 원터치 — 지금 눌러야 할 버튼 하나에 부드러운 반짝임·펄스 강조 */
+.mg-act { position: relative; }
+.mg-act.hint { z-index: 2; animation: mgActHint 1.15s ease-in-out infinite;
+  box-shadow: 0 0 0 5px rgba(255,255,255,.9), 0 0 26px 9px rgba(255,224,90,.95), 0 6px 0 rgba(0,0,0,.22), 0 8px 18px rgba(0,0,0,.2); }
+.mg-act.hint::after { content: '👆'; position: absolute; top: -40px; left: 50%; transform: translateX(-50%);
+  font-size: clamp(24px, 2.4vw, 34px); line-height: 1; animation: mgActHand .7s ease-in-out infinite; pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
+/* 버튼 자체는 위치·크기를 흔들지 않고 밝기·빛무리만 부드럽게 반짝입니다 (터치 위치 고정) */
+@keyframes mgActHint { 0%, 100% { filter: brightness(1); box-shadow: 0 0 0 4px rgba(255,255,255,.85), 0 0 14px 4px rgba(255,224,90,.65), 0 6px 0 rgba(0,0,0,.22), 0 8px 18px rgba(0,0,0,.2); } 50% { filter: brightness(1.16); box-shadow: 0 0 0 6px rgba(255,255,255,.98), 0 0 30px 12px rgba(255,224,90,.98), 0 6px 0 rgba(0,0,0,.22), 0 8px 18px rgba(0,0,0,.2); } }
+@keyframes mgActHand { 0%, 100% { transform: translateX(-50%) translateY(0); } 50% { transform: translateX(-50%) translateY(-8px); } }
 .mg-act.t-blue { background: radial-gradient(circle at 35% 25%, #8fd0ff, #3b8fd8); }
 .mg-act.t-green { background: radial-gradient(circle at 35% 25%, #8de8a0, #2ea85a); }
 .mg-act.t-orange { background: radial-gradient(circle at 35% 25%, #ffc36b, #f08a1c); }
@@ -491,6 +501,7 @@ export class MinigameHub {
     }
     this.missionId = null;
     this._pendingButtons = null;
+    this._lastHintAct = undefined;
     this.buttons = [];
     this.actionsEl.innerHTML = '';
   }
@@ -504,6 +515,7 @@ export class MinigameHub {
     this.progressFill.style.width = pct + '%';
     const lbl = this.mission.getProgressLabel ? this.mission.getProgressLabel() : `${pct}%`;
     this.progressLabel.textContent = lbl || `${pct}%`;
+    this._applyHint();
   }
 
   // ---------- 버튼 ----------
@@ -516,6 +528,27 @@ export class MinigameHub {
         <span class="a-emoji" aria-hidden="true">${b.emoji || '▶'}</span><span class="a-label">${esc(b.label)}</span>
       </button>`;
     }).join('');
+    this._lastHintAct = undefined;
+    this._applyHint();
+  }
+
+  // v6: 한 번에 한 행동이 눈에 들어오도록 '지금 누를 버튼' 하나에만 반짝임/펄스 강조
+  //  - 미션의 getHintAct() 가 있으면 그 행동, 없으면 big 버튼 중 첫 번째(없으면 강조 없음)
+  _applyHint() {
+    let hint = null;
+    try {
+      if (this.mission && !this.mission.done) {
+        if (typeof this.mission.getHintAct === 'function') hint = this.mission.getHintAct();
+        if (!hint) { const big = this.buttons.find((b) => b.big && !b.disabled); if (big) hint = big.act; }
+      }
+    } catch (_) { hint = null; }
+    if (this._lastHintAct === hint) return;
+    this._lastHintAct = hint;
+    this.actionsEl.querySelectorAll('.mg-act').forEach((el) => {
+      const on = !!hint && el.getAttribute('data-act') === hint;
+      el.classList.toggle('hint', on);
+      if (on) el.setAttribute('data-hint', '1'); else el.removeAttribute('data-hint');
+    });
   }
 
   triggerAction(act) {
@@ -663,7 +696,8 @@ export class MinigameHub {
       totalStars: starTotal(this.state),
       missionId: this.missionId,
       vehicle: this.currentVehicle,
-      buttons: this.buttons.map((b) => ({ act: b.act, label: b.label })),
+      buttons: this.buttons.map((b) => ({ act: b.act, label: b.label, hint: b.act === this._lastHintAct })),
+      hintAct: this._lastHintAct || null,
       caption: this.lastCaption,
       lastVoice: this._lastVoice,
       completeShown: this.completeEl.classList.contains('show'),

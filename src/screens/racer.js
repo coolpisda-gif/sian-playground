@@ -309,23 +309,28 @@ export async function mountRacer(root, ctx) {
       if (muted) engine.setMuted(true);
       // '출발!' 클릭 제스처 안에서 오디오 잠금 해제 (iOS/Android)
       try { engine.unlockAudio(); } catch (_) { /* noop */ }
-      // v4.1: 출발 시 ◀ ▶ 터치 버튼 + 기울이기(자이로) 동시 모드
-      //  - Android Chrome/PC: 즉시 센서 리스너 연결 (controlMode 'touch' 유지 · 버튼 그대로 + 기울기 작동)
-      //  - iOS(권한 필요): 첫 터치 게스처에서 자동으로 requestPermission 요청
-      (async () => {
-        try {
-          const res = await engine.enableTiltAssist();
-          if (engine && res && res.ok && res.assist) tiltHintEl.textContent = '📱 기울이거나 ◀ ▶ 버튼으로 함께 운전해요!';
-        } catch (_) { /* noop */ }
-      })();
-      const firstGestureTilt = () => {
-        window.removeEventListener('pointerdown', firstGestureTilt, true);
-        if (!engine || !engine._pendingTiltAssist) return;
-        engine.requestTiltAssistPermission().then((r) => {
-          if (engine && r && r.ok && r.assist) showRhToast('기울이기와 터치 버튼을 함께 쓸 수 있어요! 📱👆', 2200);
-        }).catch(() => {});
-      };
-      window.addEventListener('pointerdown', firstGestureTilt, true);
+      // v6: 출발! 탭 제스처 안에서 자이로 조향을 곧바로 켠다 — 별도 '터치하여 활성화' 단계 없음.
+      //  - Android Chrome/레노버 샤오신(요청 함수 없음): 레이싱 시작과 동시에 자이로 ON (터치 버튼과 동시 모드)
+      //  - iOS Safari(권한 함수 있음): 같은 '출발!' 탭 제스처 안에서 requestPermission() 바로 호출
+      //  - 거부·미지원·실패: 터치 버튼만으로 자동 폴백 (아무 단계도 막지 않음)
+      stage.dataset.gyro = 'requesting';
+      try {
+        engine.enableTiltAssist({ gesture: true }).then((res) => {
+          if (!engine || !res) return;
+          if (res.assist) {
+            stage.dataset.gyro = res.auto ? 'android-auto' : 'ios-granted';
+            tiltHintEl.textContent = '📱 기울이거나 ◀ ▶ 버튼으로 함께 운전해요!';
+            if (!res.auto) showRhToast('기울이기와 터치 버튼을 함께 쓸 수 있어요! 📱👆', 2000);
+          } else if (res.reason === 'denied') {
+            stage.dataset.gyro = 'denied';
+            tiltHintEl.textContent = '👆 ◀ ▶ 버튼으로 운전해요!';
+            showRhToast('터치 버튼으로도 신나게 달려요! 👆', 2000);
+          } else {
+            stage.dataset.gyro = res.reason || 'off';
+            tiltHintEl.textContent = '👆 ◀ ▶ 버튼으로 운전해요!';
+          }
+        }).catch(() => { stage.dataset.gyro = 'error'; });
+      } catch (_) { stage.dataset.gyro = 'error'; }
     } catch (err) {
       console.error('[racer] 3D 화면을 열지 못했어요', err);
       toast('3D 자동차 화면을 열지 못했어요. 홈으로 돌아가 다시 해 볼게요.', 2600);

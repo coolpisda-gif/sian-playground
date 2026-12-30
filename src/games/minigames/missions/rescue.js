@@ -101,11 +101,20 @@ export class RescueMud extends MissionBase {
       this.complete('구조 성공! 고마워!', { dedupe: true });
     }
   }
+  // v6 3~4세 원터치: 버튼 한 번이면 충분 — 멀면 스스로 아기 공룡 앞까지 달려가서 고리를 겁니다 (자동 보정·관대 판정)
+  getHintAct() { return this.phase === 'hooked' ? 'pull' : 'special_hook'; }
   tryHook() {
     if (this.phase === 'done') return;
     if (this.hooked) { this.say('이미 고리를 걸었어요! 이제 [끌고 나오기]를 눌러요!'); return; }
-    const dist = Math.abs((this.carX + 62) - this.dinoX);
-    if (dist <= 185) {
+    let dist = Math.abs((this.carX + 62) - this.dinoX);
+    if (dist > 185) {
+      // 자동 보정: 고리를 걸 수 있는 자리까지 알아서 이동
+      this.carX = clamp(this.dinoX - 102, 150, 1050);
+      this.dustPuff(this.disp, GROUND_Y - 6, 6, '#8a7a5a');
+      this.popup('💨 좀 더 가까이!', this.disp + 20, GROUND_Y - 160, '#3a8fd0');
+      dist = Math.abs((this.carX + 62) - this.dinoX);
+    }
+    if (dist <= 320) {
       this.hooked = true;
       this.phase = 'hooked';
       this.dinoX = this.carX + 205;
@@ -113,10 +122,6 @@ export class RescueMud extends MissionBase {
       this.popup('🪝 철컥!', this.disp + 40, GROUND_Y - 170, '#b06a00');
       this.hub.say('고리를 걸었어요! 이제 [끌고 나오기]로 진흙 밖으로 나와요!', { sfx: 'pop' });
       this.setButtons(this.mkButtons());
-    } else if (this.carX + 62 < this.dinoX) {
-      this.hub.say('아기 공룡에게 조금 더 가까이 가요! [앞으로]를 눌러요!', { sfx: 'oops' });
-    } else {
-      this.hub.say('조금 뒤로 가서 고리를 걸어요!', { sfx: 'oops' });
     }
   }
   onAction(act) {
@@ -125,7 +130,7 @@ export class RescueMud extends MissionBase {
     else if (act === 'right') { this.moveCar(90); this.say(this.hooked ? '천천히 끌고 나와요!' : '앞으로 갔어요!'); }
     else if (act === 'pull') {
       if (!this.hooked) { this.say('먼저 [견인 고리]를 걸어요!'); return; }
-      this.moveCar(118);
+      this.moveCar(150);
       this.pulls++;
       this.dustPuff(this.dinoDisp, GROUND_Y - 20, 10, '#7a5a3a');
       this.sparkBurst(this.disp + 30, GROUND_Y - 70, 4, '#8fe0ff', 80);
@@ -925,6 +930,12 @@ export class RescueTow extends MissionBase {
     }
     this.dustPuff(this.disp, GROUND_Y - 6, 4, '#8a7a5a');
   }
+  getHintAct() {
+    if (this.phase === 'seek') return 'special_hook';
+    if (this.phase === 'hooked') return 'pull';
+    if (this.phase === 'inspect') return !this.checks.chk_tire ? 'chk_tire' : !this.checks.chk_engine ? 'chk_engine' : 'chk_body';
+    return null;
+  }
   tryHook() {
     if (this.phase !== 'seek') return;
     const dist = Math.abs((this.carX + 70) - this.brokenX);
@@ -973,7 +984,7 @@ export class RescueTow extends MissionBase {
     else if (act === 'right') { this.moveCar(95); this.say(this.hooked ? '끌고 갑니다! 🚛' : '앞으로 갔어요!'); }
     else if (act === 'pull') {
       if (this.phase !== 'hooked') { this.say('먼저 [견인 고리]를 걸어요!'); return; }
-      this.moveCar(125);
+      this.moveCar(150);
       this.hub.say('끌고 가요! 끼릭 끼릭!', { sfx: 'whoosh' });
     } else if (act === 'special_hook') this.tryHook();
     else if (act.startsWith('chk_')) this.doCheck(act);

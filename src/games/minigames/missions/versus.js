@@ -205,10 +205,11 @@ export class VersusPush extends MissionBase {
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
+  getHintAct() { return 'push'; }
   push() {
     if (this.done) return;
     if (this.steps >= this.maxSteps) return;
-    this.steps++;
+    this.steps = Math.min(this.maxSteps, this.steps + 2); // v6 3~4세: 한 번 누르면 두 칸씩 (5번이면 완료)
     this.pushAnim = 1;
     this.shake = 6;
     const rx = 520 + this.steps * 50;
@@ -312,10 +313,11 @@ export class VersusHeight extends MissionBase {
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
+  getHintAct() { return 'special_wire'; }
   lift() {
     if (this.done) return;
     if (this.height >= this.maxHeight) return;
-    this.height++;
+    this.height = Math.min(this.maxHeight, this.height + 2); // v6 3~4세: 크레인 올리기 한 번에 두 칸씩 (5번이면 완료)
     this.liftAnim = 1;
     this.popup(['쭤~욱!', '쑤~욱!', '더 높이!', '와~ 높다!'][this.height % 4], 360, 640 - this.height * 48, '#b07a10');
     this.sparkBurst(360, 620 - this.height * 48, 6, '#ffe066', 90);

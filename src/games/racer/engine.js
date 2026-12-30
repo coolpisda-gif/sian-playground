@@ -67,6 +67,9 @@ export class RacerEngine {
     this.tiltAssist = false;        // v4.1: 터치 버튼 + 기울이기 동시 모드 (출발 시 바로 둘 다!)
     this._tiltListening = false;    // v4.1: 센서 리스너 중복 등록 방지
     this._pendingTiltAssist = false; // v4.1: iOS 권한 대기(첫 터치 게스처에서 요청)
+    this.gyroAutoOn = false;        // v6: 출발과 동시에 자이로가 켜졌는지(Android 자동 시작)
+    this.gyroGestureRequest = false; // v6: 출발! 탭 제스처 안에서 권한을 바로 요청했는지(iOS)
+    this.gyroGroup = null;          // v6: 'android-auto' | 'ios-gesture' | 'pending'
     this.muted = false;
     this.keys = { left: false, right: false };
     this.touch = { left: false, right: false };
@@ -365,10 +368,12 @@ export class RacerEngine {
     this._tiltListening = true;
   }
 
-  // v4.1: 출발 시 '터치 + 기울이기 함께(both)' 모드
-  //  - Android Chrome/PC: 출발 즉시 센서 리스너 연결 (controlMode 는 'touch' 유지 → ◀ ▶ 버튼 그대로 + 기울기 동시 작동)
-  //  - iOS(권한 필요): 첫 터치 게스처에서 자동으로 권한 요청 (requestTiltAssistPermission)
-  async enableTiltAssist() {
+  // v4.1/v6: 출발 시 '터치 + 기울이기 함께(both)' 모드
+  //  - Android Chrome/PC(요청 함수 없음): 레이싱 시작과 동시에 센서 리스너 연결 → 별도 활성화 버튼/단계 없이 바로 자이로 조향
+  //    (controlMode 는 'touch' 유지 → ◀ ▶ 버튼 그대로 + 기울기 동시 작동)
+  //  - iOS Safari(권한 필요): opts.gesture=true 로 '출발!' 탭 제스처 안에서 곧바로 requestPermission() 호출
+  //    → 별도 '터치하여 활성화' 단계 없음. 거부·미지원이면 터치 버튼만으로 자동 폴백.
+  async enableTiltAssist(opts = {}) {
     if (this.disposed) return { ok: false, reason: 'disposed' };
     if (this.controlMode === 'tilt' || this.tiltAssist || this._pendingTiltAssist) return { ok: true, mode: this.controlMode, assist: this.tiltAssist, pending: this._pendingTiltAssist };
     if (typeof window !== 'undefined' && window.isSecureContext === false) return { ok: false, reason: 'insecure' };
@@ -378,19 +383,29 @@ export class RacerEngine {
     const needOrient = typeof DOE !== 'undefined' && typeof DOE.requestPermission === 'function';
     const needMotion = typeof DME !== 'undefined' && typeof DME.requestPermission === 'function';
     if (needOrient || needMotion) {
+      if (opts && opts.gesture) {
+        // v6: 지금 이 호출이 사용자 제스처(출발! 탭) 안이므로 기다리지 않고 바로 권한을 묻습니다.
+        this.gyroGestureRequest = true;
+        return this.requestTiltAssistPermission();
+      }
       this._pendingTiltAssist = true;
       return { ok: true, pending: true, mode: this.controlMode, assist: false };
     }
     this._resetTiltRuntime();
     this._attachTiltListeners();
     this.tiltAssist = true;
-    return { ok: true, mode: this.controlMode, assist: true };
+    this.gyroAutoOn = true;
+    this.gyroGroup = 'android-auto';
+    return { ok: true, mode: this.controlMode, assist: true, auto: true };
   }
 
-  // v4.1: iOS 첫 터치에서 자동 권한 요청 (동시 호출 + Promise.allSettled)
+  // v4.1/v6: 출발! 제스처 안에서 바로 권한 요청 (동시 호출 + Promise.allSettled)
   async requestTiltAssistPermission() {
-    if (!this._pendingTiltAssist || this.disposed) return { ok: false, skipped: true };
+    if (this.disposed) return { ok: false, skipped: true };
+    if (!this._pendingTiltAssist && !this.gyroGestureRequest) return { ok: false, skipped: true };
     this._pendingTiltAssist = false;
+    this.gyroGestureRequest = false;
+    this.gyroGroup = 'ios-gesture';
     if (typeof window !== 'undefined' && window.isSecureContext === false) return { ok: false, reason: 'insecure' };
     const DOE = window.DeviceOrientationEvent;
     const DME = window.DeviceMotionEvent;
@@ -1046,6 +1061,12 @@ export class RacerEngine {
       bumpCount: this.bumpCount,
       controlMode: this.controlMode,
       tiltAssist: !!this.tiltAssist,
+      gyro: {
+        autoOn: !!this.gyroAutoOn, group: this.gyroGroup || null, assist: !!this.tiltAssist,
+        pending: !!this._pendingTiltAssist, gestureRequest: !!this.gyroGestureRequest,
+        events: this._tiltEvents || 0, source: this.tiltSource || 'none',
+        permission: this._lastTiltPermission || null, listening: !!this._tiltListening,
+      },
       tiltRaw: this.tiltRaw,
       tiltDeg: this.tiltDeg,
       tiltSource: this.tiltSource,

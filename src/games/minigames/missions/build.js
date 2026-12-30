@@ -87,6 +87,7 @@ export class BuildDig extends MissionBase {
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
+  getHintAct() { return this.bucket ? 'dump' : 'special_dig'; }
   moveCar(dx) {
     if (this.done) return;
     this.carX = clamp(this.carX + dx, 280, 620);
@@ -233,6 +234,7 @@ export class BuildDump extends MissionBase {
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
+  getHintAct() { return this.load >= 100 ? 'special_dump' : 'load'; }
   moveCar(dx) {
     if (this.done) return;
     this.carX = clamp(this.carX + dx, 160, 1050);
@@ -374,6 +376,11 @@ export class BuildCraneHouse extends MissionBase {
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
+  getHintAct() {
+    // B-3: 다음에 누를 한 버튼 — 안 들었으면 (자재 쪽이면 와이어, 아니면 회전), 들었으면 (집 자리면 와이어, 아니면 회전)
+    if (!this.carrying) return this.boomTarget === 0 ? 'special_wire' : 'rotate';
+    return this.boomTarget === 1 ? 'special_wire' : 'rotate';
+  }
   doRotate() {
     if (this.done) return;
     this.boomTarget = 1 - this.boomTarget;
@@ -570,6 +577,11 @@ export class BuildCraneBridge extends MissionBase {
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
+  getHintAct() {
+    // B-4: 다음에 누를 한 버튼 — 들고 있으면 놓을 자리(placed+1)로, 아니면 자재(0) 쪽으로
+    const want = this.carrying ? this.placed + 1 : 0;
+    return this.boomIndex === want ? 'special_wire' : 'rotate';
+  }
   doRotate() {
     if (this.done) return;
     this.boomIndex = (this.boomIndex + 1) % B4_XS.length;
