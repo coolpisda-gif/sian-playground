@@ -13,7 +13,7 @@ import {
   EGGS, EGG_RADIUS, EGG_WOBBLE_TIME, eggFootprints, bridgeDeckCenter,
   INTERACTION, resolveCarPosition, clearanceAt, shapeList,
   EXHIBIT_SLOTS, EXHIBIT_MAX, EXHIBIT_REACT, EXHIBIT_NEAR_RADIUS, EXHIBIT_TAP_PAD,
-  SURF_MAP, V6_HOUSE, V6_BRIDGE, V6_DECOR_PADS, CAMP,
+  SURF_MAP, V6_HOUSE, V6_BRIDGE, V6_DECOR_PADS, CAMP, CAMP_ITEMS,
 } from './worldDataV6.js';
 // v5.0: 미니게임 완성 결과(공룡 집·새 다리·꾸미기)를 공룡섬에 영구 표시 (읽기 전용, meta.minigames)
 // v5.1: 미션 19/19 황금 왕관 보상 판정에도 사용
@@ -23,7 +23,7 @@ const TAU = Math.PI * 2;
 const D2R = Math.PI / 180;
 const ASSET_DIR = './assets/renewal-25d/';
 const V51_DIR = './assets/v51/';
-const V6_DIR = './assets/v6/'; // v6 자동 생성 지형 장식(이끼 바위·화석 바위)
+const V6_DIR = './assets/v6/'; // v6 자동 생성 지형 장식(이끼 바위·화석 바위) + v6.1 캠프 2.5D 소품(모닥불·통나무 의자)
 const CELEBRATE_TIME = 5.6;        // 별 10개 축하 연출 지속(초)
 const PARADE_TIME = 6.8;           // v5.1: 미션 19/19 황금 왕관 퍼레이드 지속(초)
 const EXHIBIT_EASEL_H = 168;       // v5.1: 색칠한 공룡 전시대(이젤) 높이(월드 px)
@@ -32,7 +32,7 @@ export const DINO_GREET_STYLES = ['neckSway', 'stomp', 'roarBounce', 'airLoop', 
 // v5.1.0: 2D 도형을 대체하는 2.5D 투명 WebP (v4.1 스프라이트 장수(spritesLoaded=42)에는 포함하지 않음)
 export const V51_SPRITE_NAMES = ['lamp', 'playground', 'bridge_west', 'easel'];
 // v6.0: 무료 자동화 파이프라인으로 만든 새 지형 장식 2종 (spritesLoaded=42 검증에는 포함하지 않음)
-export const V6_SPRITE_NAMES = ['mossrock', 'fossilrock'];
+export const V6_SPRITE_NAMES = ['mossrock', 'fossilrock', 'campfire', 'logseat'];
 
 // ---------- 공룡 8종 고유 인사 동작 (순수 함수 — 테스트에서도 직접 검증) ----------
 // 반환: { extraY, rot, scaleX, scaleY, shiftX, shiftZ, spinFlip }
@@ -620,7 +620,7 @@ export class AdventureV6Engine {
       else {
         d.greetReason = 'horn';
         d.greetT = Math.max(d.greetT, GREET_TIME * 0.55);
-        this.onEvent('greet', { id: d.def.id, name: d.def.name, emoji: d.def.emoji, reason: 'horn', line: d.def.greetLine, shout: d.def.greetShout, muted: this.muted });
+        this.onEvent('greet', { id: d.def.id, name: d.def.nick || d.def.name, emoji: d.def.emoji, reason: 'horn', line: d.def.greetLine, shout: d.def.greetShout, muted: this.muted });
       }
     }
     // 건물 반응 구역 안이면 경적에 건물도 반응!
@@ -709,7 +709,7 @@ export class AdventureV6Engine {
     const sp = this.safePos;
     this.setPosition(sp.x, sp.z, sp.heading);
     this.returns++;
-    this.onEvent('return', { count: this.returns, message: '마지막 안전한 곳으로 돌아왔어요!' });
+    this.onEvent('return', { count: this.returns, message: '안전한 곳으로! 🏠' });
   }
 
   // ---------- 공룡 인사 ----------
@@ -739,7 +739,7 @@ export class AdventureV6Engine {
       }
     } catch (_) { played = false; }
     this.lastVoice = { dino: def.id, key: def.voiceKey, src: './assets/audio/' + def.voiceKey + '.mp3', muted: this.muted, played, at: Date.now() };
-    this.onEvent('greet', { id: def.id, name: def.name, emoji: def.emoji, reason, muted: this.muted, line: def.greetLine, shout: def.greetShout, style: def.greetStyle });
+    this.onEvent('greet', { id: def.id, name: def.nick || def.name, emoji: def.emoji, reason, muted: this.muted, line: def.greetLine, shout: def.greetShout, style: def.greetStyle });
   }
 
   _spawnHeart(x, z, y) {
@@ -908,7 +908,7 @@ export class AdventureV6Engine {
       c.speed = 0;
       this.stuckT = 0;
       this.unstickCount++;
-      this.onEvent('unstick', { count: this.unstickCount, message: '차가 끼어서 살짝 도와줬어요!' });
+      this.onEvent('unstick', { count: this.unstickCount, message: '끼었어! 도와줄게 🚙' });
     }
     c.x = nx; c.z = nz;
 
@@ -1441,6 +1441,10 @@ export class AdventureV6Engine {
         const ex = EXHIBIT_SLOTS[EMPTY_EASEL_SLOT];
         if (ex.x > vx0 - 160 && ex.x < vx1 + 160 && ex.z > vz0 - 40 && ex.z < vz1 + 300) items.push({ kind: 'exhibitEmpty', ref: ex, sortY: ex.z });
       }
+      // v6.1: 캠프 2.5D 소품 (모닥불·통나무 의자) — 평면 도형 대체
+      for (const cp of CAMP_ITEMS) {
+        if (cp.x > vx0 - 120 && cp.x < vx1 + 120 && cp.z > vz0 - 30 && cp.z < vz1 + 200) items.push({ kind: 'campProp', ref: cp, sortY: cp.z });
+      }
       // 탐험차 — 스프라이트 발밑(바닥) 앵커 c.z + CAR.sortAnchor 기준
       const c = this.car;
       if (c.x > vx0 - 120 && c.x < vx1 + 120 && c.z > vz0 - 160 && c.z < vz1 + 120) items.push({ kind: 'car', ref: c, sortY: c.z + CAR.sortAnchor });
@@ -1459,6 +1463,7 @@ export class AdventureV6Engine {
         else if (it.kind === 'built') this._drawBuilt(ctx, it.ref);
         else if (it.kind === 'exhibit') this._drawExhibit(ctx, it.ref);
         else if (it.kind === 'exhibitEmpty') this._drawExhibitEmpty(ctx, it.ref);
+        else if (it.kind === 'campProp') this._drawCampProp(ctx, it.ref);
         else if (it.kind === 'car') this._drawCar(ctx, it.ref);
       }
       // 건물 이름표 (가장 위 레이어, 반투명) — 전체 보기(overview)에서는 이름표를 그리지 않음
@@ -1666,6 +1671,10 @@ export class AdventureV6Engine {
         else if (p.kind === 'cave' || p.kind === 'waterfall') { rx = k.h * asp * 0.42; rz = k.h * 0.11; a = 0.42; }
         else if (p.kind === 'bush') { rx = k.h * asp * 0.48; rz = k.h * 0.2; }
         else { rx = k.h * asp * 0.42; rz = k.h * 0.14; }
+      } else if (it.kind === 'campProp') {
+        const cp = it.ref; x = cp.x; z = cp.z + 2;
+        if (cp.kind === 'campfire') { rx = cp.h * 0.52; rz = cp.h * 0.17; a = 0.42; }
+        else { rx = cp.h * 0.78; rz = cp.h * 0.2; a = 0.38; }
       } else if (it.kind === 'dino') {
         const d = it.ref; x = d.x; z = d.z + 4;
         const asp = SCALE.dinoAspect[d.def.id] || 1;
@@ -1769,7 +1778,7 @@ export class AdventureV6Engine {
       if (img) this._drawSprite(ctx, img, b.x, b.z, b.h);
       if (!this.overview) {
         const reach = 130;
-        if (Math.hypot(this.car.x - b.x, this.car.z - b.z) > reach + 90) this._drawLabel(ctx, b.x, b.z - b.h - 18, '🏠 공룡 집');
+        if (Math.hypot(this.car.x - b.x, this.car.z - b.z) > reach + 90) this._drawLabel(ctx, b.x, b.z - b.h - 18, '🏠 집');
       }
       return;
     }
@@ -1850,7 +1859,7 @@ export class AdventureV6Engine {
     }
   }
 
-  // 색칠 데이터가 없을 때: "색칠나라에서 칠해 봐요!" 귀여운 안내 이젤
+  // 색칠 데이터가 없을 때: "색칠 놀이" + "🎨 내 공룡!" 2~4글자 보조 단어 안내 이젤 (v6.1 문장 축약)
   _drawExhibitEmpty(ctx, slot) {
     this.exhibitDrawCount = (this.exhibitDrawCount || 0) + 1;
     const t = this.time;
@@ -1868,10 +1877,11 @@ export class AdventureV6Engine {
     ctx.save();
     ctx.font = '900 19px "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const lines = ['색칠나라에서', '칠해 봐요!']; // 두 줄 손글씨 느낌
+    // v6.1: 문장형 안내 → 2~4글자 보조 단어 (그림·음성 우선 원칙) — 이젤 판 안에 또렷하게 두 줄
+    ctx.font = '900 23px "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
     ctx.fillStyle = '#c96a2e';
-    lines.forEach((ln, i) => ctx.fillText(ln, x, z - H * 0.58 + i * 26));
-    ctx.font = '900 26px sans-serif'; ctx.fillText('🎨', x, z - H * 0.80);
+    ['색칠', '놀이'].forEach((ln, i) => ctx.fillText(ln, x, z - H * 0.61 + i * 27));
+    ctx.font = '900 28px sans-serif'; ctx.fillText('🎨', x, z - H * 0.80);
     ctx.restore();
     (this._pendingBubbles || (this._pendingBubbles = [])).push({ x, y: z - H - 2, text: '🎨 내 공룡!', tint: '#ffd28a' });
   }
@@ -1895,6 +1905,19 @@ export class AdventureV6Engine {
     ctx.fillStyle = '#4a2f18'; ctx.fillText(text, x, by + 1);
     ctx.restore();
   }
+  // ---------- v6.1: 캠프 2.5D 소품 (모닥불·통나무 의자) ----------
+  _drawCampProp(ctx, cp) {
+    const img = this.images[cp.kind];
+    if (!img) return;
+    if (cp.kind === 'campfire') {
+      // 모닥불 불꽃이 살짝 일렁이도록 세로로 미세하게 숨쉬기
+      const flick = 1 + Math.sin(this.time * 8.5 + cp.x * 0.01) * 0.02;
+      this._drawSprite(ctx, img, cp.x, cp.z, cp.h, { scaleY: flick });
+    } else {
+      this._drawSprite(ctx, img, cp.x, cp.z, cp.h, { flip: !!cp.flip });
+    }
+  }
+
   _drawIslandLamp(ctx, x, z) {
     const h = 178, t = this.time;
     ctx.save();
@@ -2335,6 +2358,7 @@ export class AdventureV6Engine {
     for (const d of this.dinos) items.push({ kind: 'dino', ref: d, sortY: d.z });
     for (const ex of this.exhibits) items.push({ kind: 'exhibit', ref: ex, sortY: ex.z });
     if (this.exhibitEmpty) items.push({ kind: 'exhibitEmpty', ref: EXHIBIT_SLOTS[EMPTY_EASEL_SLOT], sortY: EXHIBIT_SLOTS[EMPTY_EASEL_SLOT].z });
+    for (const cp of CAMP_ITEMS) items.push({ kind: 'campProp', ref: cp, sortY: cp.z });
     items.sort((a, b) => a.sortY - b.sortY);
     for (const it of items) {
       if (it.kind === 'building') this._drawBuilding(ctx, it.ref);
@@ -2345,6 +2369,7 @@ export class AdventureV6Engine {
       else if (it.kind === 'built') this._drawBuilt(ctx, it.ref);
       else if (it.kind === 'exhibit') this._drawExhibit(ctx, it.ref);
       else if (it.kind === 'exhibitEmpty') this._drawExhibitEmpty(ctx, it.ref);
+      else if (it.kind === 'campProp') this._drawCampProp(ctx, it.ref);
     }
     // 차
     this._drawCar(ctx, this.car);
@@ -2972,14 +2997,18 @@ function paintTerrain(ctx) {
 }
 
 // 도로 한 곳의 끝(또는 시작) 전환 구간을 재질 색 페이드 + 자갈/모래 알갱이 + 풀 포기로 블렌딩
+// v6.1: 다른 도로와 이어지는 끝(join)은 상대 재질색으로만 부드럽게 페이드(잔디 포기 없음),
+//       같은 재질 이음은 페이드 없음, 막다른 끝(보상형 샛길)만 잔디로 돌아가는 페이드를 그립니다.
 function paintRoadTransition(ctx, road, fromStart) {
   const T = road.transition || 0;
   if (!T) return;
+  const join = road.joins ? road.joins[fromStart ? 0 : 1] : null;
+  if (join && join.sameKind) return;           // 같은 재질끼리 이어지는 이음매 — 그대로 연결
   const pts = road.pts, n = pts.length, half = road.width / 2;
   const rnd = mulberry32((road.id + (fromStart ? ':s' : ':e')).split('').reduce((a, c) => (a * 33 + c.charCodeAt(0)) | 0, 11) >>> 0);
   const seq = [];
   for (let i = 0; i < n; i++) seq.push(fromStart ? i : n - 1 - i);
-  const blend = road.kind === 'sandroad' ? '#f7e4b0' : road.kind === 'dirt' ? '#8ad46a' : road.kind === 'gravel' ? '#d6b27a' : '#d3a970';
+  const blend = join ? (join.tint || '#d1a066') : (road.kind === 'sandroad' ? '#f7e4b0' : road.kind === 'dirt' ? '#8ad46a' : road.kind === 'gravel' ? '#d6b27a' : '#d3a970');
   let acc = 0;
   ctx.save();
   for (let j = 0; j < seq.length; j++) {
@@ -2991,10 +3020,10 @@ function paintRoadTransition(ctx, road, fromStart) {
     const pa = pts[Math.max(0, seq[j] - 1)], pb = pts[Math.min(n - 1, seq[j] + 1)];
     const tx = pb[0] - pa[0], tz = pb[1] - pa[1], tl = Math.hypot(tx, tz) || 1;
     const nx = -tz / tl, nz = tx / tl;
-    // 1) 재질 색 페이드 (도로 끝일수록 바깥 재질 색이 진해짐)
-    ctx.globalAlpha = 0.78 * a;
+    // 1) 재질 색 페이드 (도로 끝일수록 바깥/이음 재질 색이 진해짐)
+    ctx.globalAlpha = (join ? 0.92 : 0.78) * a;
     ctx.fillStyle = blend;
-    ctx.beginPath(); ctx.arc(p[0], p[1], half * (0.95 + 0.05 * (1 - k)), 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(p[0], p[1], join ? half + 7 : half * (0.95 + 0.05 * (1 - k)), 0, TAU); ctx.fill();
     // 2) 알갱이 (자갈·모래 점)
     const dots = road.kind === 'sandroad' ? 4 : 6;
     for (let q = 0; q < dots; q++) {
@@ -3007,7 +3036,8 @@ function paintRoadTransition(ctx, road, fromStart) {
       else ctx.fillStyle = rnd() < 0.5 ? 'rgba(245,240,225,0.85)' : 'rgba(105,92,72,0.65)';
       ctx.beginPath(); ctx.arc(x, z, 1.4 + rnd() * 2.6, 0, TAU); ctx.fill();
     }
-    // 3) 풀 포기 (가장자리에서 안쪽으로 자라 들어옴 — 끝으로 갈수록 촘촘)
+    // 3) 풀 포기 (가장자리에서 안쪽으로 자라 들어옴 — 끝으로 갈수록 촘촘) · 다른 도로와 이어지는 끝은 생략
+    if (join) continue;
     for (const side of [-1, 1]) {
       if (rnd() < 0.22 + 0.62 * k) {
         const cnt = 1 + Math.floor(rnd() * 2.2);
@@ -3177,10 +3207,10 @@ function paintRoad(ctx, road) {
     ctx.strokeStyle = 'rgba(255,236,200,0.3)'; ctx.lineWidth = road.width - 22; ctx.stroke();
   }
   ctx.restore();
-  // 전환 구간 (양 끝): 겹쳐 그리기 + 자갈/모래 알갱이 + 풀 포기 블렌딩
+  // 전환 구간 (양 끝): 겹쳐 그리기 + 자갈/모래 알갱이 + 풀 포기 블렌딩 (v6.1: 이음매·같은 재질 끝은 생략)
   if (!road.closed && road.transition) {
-    paintRoadTransition(ctx, road, true);
-    paintRoadTransition(ctx, road, false);
+    if (road.transStart !== false) paintRoadTransition(ctx, road, true);
+    if (road.transEnd !== false) paintRoadTransition(ctx, road, false);
   }
 }
 
@@ -3201,20 +3231,14 @@ function paintCamp(ctx) {
     ctx.fillStyle = rnd() < 0.5 ? 'rgba(255,246,220,0.30)' : 'rgba(150,114,66,0.26)';
     ctx.beginPath(); ctx.arc(cx + Math.cos(a) * rr, cz + Math.sin(a) * rr, 1.2 + rnd() * 2.2, 0, TAU); ctx.fill();
   }
-  // 모닥불 자리: 돌 링 + 장작
-  ctx.strokeStyle = '#b7a98e'; ctx.lineWidth = 9;
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * TAU;
-    ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 34, cz + Math.sin(a) * 34, 8, 0, TAU); ctx.fillStyle = i % 2 ? '#cfc3ab' : '#b9ad95'; ctx.fill();
-  }
-  ctx.fillStyle = '#7a5630'; ctx.beginPath(); ctx.arc(cx, cz, 24, 0, TAU); ctx.fill();
-  ctx.strokeStyle = '#5e4022'; ctx.lineWidth = 7; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(cx - 18, cz - 8); ctx.lineTo(cx + 18, cz + 8); ctx.moveTo(cx - 18, cz + 8); ctx.lineTo(cx + 18, cz - 8); ctx.stroke();
-  ctx.lineCap = 'butt';
-  // 통나무 의자 3개
-  for (const [dx, dz] of [[-86, 34], [86, 34], [0, 88]]) {
-    ctx.fillStyle = '#9a6a38'; ctx.beginPath(); ctx.ellipse(cx + dx, cz + dz, 32, 12, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#c9975a'; ctx.beginPath(); ctx.ellipse(cx + dx, cz + dz - 3, 26, 8, 0, 0, TAU); ctx.fill();
+  // v6.1: 모닥불·통나무 의자는 2.5D 투명 WebP 소품(CAMP_ITEMS)으로 그림 — 지면에는 살짝 그을린 흙 자리만 남김
+  for (const cp of CAMP_ITEMS) {
+    const rr = cp.kind === 'campfire' ? cp.h * 0.55 : cp.h * 0.7;
+    const gg = ctx.createRadialGradient(cp.x, cp.z - 2, 4, cp.x, cp.z - 2, rr);
+    gg.addColorStop(0, cp.kind === 'campfire' ? 'rgba(120,88,52,0.34)' : 'rgba(120,88,52,0.22)');
+    gg.addColorStop(1, 'rgba(120,88,52,0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.ellipse(cp.x, cp.z - 2, rr, rr * 0.36, 0, 0, TAU); ctx.fill();
   }
   // 캠프 테두리 점선 길 안내
   ctx.strokeStyle = 'rgba(255,250,235,0.7)'; ctx.lineWidth = 5; ctx.setLineDash([18, 14]);
@@ -3250,13 +3274,18 @@ function paintMinimapBase(ctx) {
   // 강
   ctx.strokeStyle = '#55cfd3'; ctx.lineWidth = RIVER.half * 2 * sc; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   tracePolyline(ctx, RIVER.pts.map((p) => [wx(p[0]), wz(p[1])]), false); ctx.stroke();
-  // 도로 (종류별 색)
-  const roadColor = { asphalt: '#7f838d', gravel: '#c2b191', sandroad: '#efd698', dirt: '#d9b27a', boardwalk: '#c9995f' };
+  // 도로 (종류별 색) — v6.1: 굽은 주 탐험 루프·지름길·샛길이 또렷하게 보이도록 어두운 테두리 + 밝은 본체 2겹
+  const roadColor = { asphalt: '#6f7480', gravel: '#b3ab9c', sandroad: '#f7e3ab', dirt: '#d9a86a', boardwalk: '#c9995f' };
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   for (const road of ROADS) {
-    tracePolyline(ctx, road.pts.map((p) => [wx(p[0]), wz(p[1])]), road.closed);
-    ctx.strokeStyle = roadColor[road.kind] || '#d9b27a';
-    ctx.lineWidth = Math.max(2.6, road.width * sc);
-    ctx.stroke();
+    const pp = road.pts.map((p) => [wx(p[0]), wz(p[1])]);
+    const lw = Math.max(3.0, road.width * sc);
+    tracePolyline(ctx, pp, road.closed);
+    ctx.strokeStyle = 'rgba(84, 56, 26, 0.5)';
+    ctx.lineWidth = lw + 2.2; ctx.stroke();
+    tracePolyline(ctx, pp, road.closed);
+    ctx.strokeStyle = roadColor[road.kind] || '#d9a86a';
+    ctx.lineWidth = lw + 0.4; ctx.stroke();
   }
   // 시작 캠프
   ctx.fillStyle = '#ecd9ae'; ctx.beginPath(); ctx.arc(wx(CAMP.x), wz(CAMP.z), CAMP.r * sc, 0, TAU); ctx.fill();

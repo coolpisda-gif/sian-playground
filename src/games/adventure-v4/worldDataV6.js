@@ -63,7 +63,7 @@ export const RIVER = {
   pts: [[540, 150], [540, 235], [538, 320], [536, 410], [534, 490], [520, 545], [478, 590], [400, 625], [290, 650], [160, 668], [16, 685]],
 };
 
-// ---------- 도로 (중앙 캠프에서 사방으로 뻗는 방사형 동선) ----------
+// ---------- 도로 (v6.1: 구불구불한 주 탐험 루프 + 지름길 3개 + 보상형 샛길 2개) ----------
 // kind: asphalt(캠프·구조 거점 앞 짧은 구간만) · gravel(자갈길) · dirt(흙길) · sandroad(모래길)
 function catmullRom(pts, seg, closed) {
   const out = [];
@@ -83,21 +83,49 @@ function catmullRom(pts, seg, closed) {
   return out;
 }
 
+// v6.1: 직선 방사형 10개 도로 → 「구불구불한 주 탐험 루프(재질별 6구간) + 지름길 3개 + 보상형 샛길 2개」
+//  - 주 탐험 루프: camp_st(아스팔트 아치) → loop_nw(숲·폭포 계곡) → loop_rock(바위산 동굴·화석 발굴지)
+//                  → loop_beach(야자수 해변·알 둥지) → loop_south(초원·구조 거점) → loop_jungle(정글 숲길) → camp_st
+//  - 지름길: shortcut_meadow(캠프↔초원) · shortcut_east(캠프↔해변) · nw(정글↔폭포 계곡, 나무다리 2개)
+//  - 보상형 샛길(막다른 길): spur_fossil(화석 발굴 구덩이) · spur_nest(알 둥지 모래 언덕)
 const _roadsDef = [
-  { id: 'camp_st', kind: 'asphalt', role: 'drive', label: '🚙 캠프 앞 주차길', width: 104, closed: false, ctrl: [[980, 790], [1090, 754], [1200, 743], [1310, 754], [1420, 790]] },
-  { id: 'rescue_st', kind: 'asphalt', role: 'drive', label: '🚙 구조 거점 앞 길', width: 108, closed: false, ctrl: [[220, 1362], [400, 1362], [600, 1360], [800, 1356], [940, 1358]] },
-  { id: 'nw', kind: 'dirt', role: 'trail', label: '🥾 폭포 계곡길', width: 96, closed: false, ctrl: [[1120, 790], [1010, 700], [890, 640], [760, 590], [640, 540], [556, 496], [500, 486], [420, 490], [350, 515]] },
-  { id: 'rock', kind: 'gravel', role: 'trail', label: '🪨 바위산 자갈길', width: 96, closed: false, ctrl: [[1200, 720], [1200, 640], [1204, 560], [1208, 490], [1210, 442]] },
-  { id: 'fossil', kind: 'gravel', role: 'trail', label: '🦴 화석 발굴지 자갈길', width: 96, closed: false, ctrl: [[1285, 790], [1380, 730], [1480, 670], [1580, 615], [1690, 570], [1800, 535], [1890, 500], [1950, 478], [1980, 466]] },
-  { id: 'beach', kind: 'sandroad', role: 'beach', label: '🏖️ 야자수 해변 모래길', width: 96, closed: false, ctrl: [[1345, 865], [1480, 872], [1620, 890], [1760, 915], [1880, 942], [1990, 968], [2070, 990]] },
-  { id: 'nest', kind: 'sandroad', role: 'beach', label: '🥚 알 둥지 모래길', width: 96, closed: false, ctrl: [[1310, 955], [1420, 1050], [1540, 1150], [1660, 1250], [1780, 1345], [1880, 1420], [1955, 1465]] },
-  { id: 'meadow', kind: 'dirt', role: 'trail', label: '🌾 초원 흙길', width: 100, closed: false, ctrl: [[1200, 1005], [1205, 1100], [1205, 1200], [1195, 1310], [1180, 1420], [1170, 1520]] },
-  { id: 'jungle', kind: 'dirt', role: 'trail', label: '🌳 정글 숲길', width: 96, closed: false, ctrl: [[1090, 870], [960, 880], [840, 890], [720, 900], [600, 915], [480, 950], [380, 1010], [300, 1090]] },
-  { id: 'rescue', kind: 'gravel', role: 'trail', label: '🏥 구조 거점 자갈길', width: 96, closed: false, ctrl: [[1095, 940], [1025, 1040], [1012, 1150], [1010, 1250], [992, 1325], [940, 1358]] },
+  { id: 'camp_st', kind: 'asphalt', role: 'drive', label: '🚙 캠프 주차 아치', width: 104, closed: false,
+    ctrl: [[988, 774], [1050, 712], [1120, 676], [1200, 663], [1280, 676], [1352, 712], [1414, 774]] },
+  // ----- 주 탐험 루프 (6구간) -----
+  { id: 'loop_nw', kind: 'dirt', role: 'trail', label: '🥾 폭포 계곡 숲길', width: 96, closed: false,
+    ctrl: [[988, 774], [920, 706], [845, 648], [770, 596], [700, 548], [638, 505], [596, 452], [576, 392], [578, 340], [622, 318], [694, 322], [768, 342], [828, 372], [890, 408], [950, 432], [1010, 446], [1070, 450]] },
+  { id: 'loop_rock', kind: 'gravel', role: 'trail', label: '🪨 바위산·화석 자갈길', width: 96, closed: false,
+    ctrl: [[1070, 450], [1136, 446], [1204, 440], [1272, 444], [1340, 455], [1410, 452], [1478, 438], [1548, 426], [1592, 455], [1618, 492], [1662, 515], [1712, 520], [1764, 524], [1812, 534], [1848, 542], [1872, 548]] },
+  { id: 'loop_beach', kind: 'sandroad', role: 'beach', label: '🏖️ 해변·알 둥지 모래길', width: 96, closed: false,
+    ctrl: [[1872, 548], [1920, 588], [1958, 648], [1988, 718], [2000, 790], [1986, 850], [1950, 896], [1900, 930], [1880, 942], [1940, 976], [1998, 1012], [2028, 1072], [2034, 1132], [2010, 1192], [1960, 1252], [1902, 1300], [1852, 1348], [1810, 1380]] },
+  { id: 'loop_south', kind: 'dirt', role: 'trail', label: '🌾 초원·구조 거점 흙길', width: 100, closed: false,
+    ctrl: [[1810, 1380], [1742, 1420], [1662, 1450], [1580, 1470], [1500, 1480], [1432, 1450], [1380, 1412], [1335, 1390], [1280, 1372], [1212, 1396], [1140, 1400], [1062, 1380], [1000, 1345], [950, 1322], [890, 1312], [825, 1318], [760, 1336], [700, 1352], [620, 1362], [540, 1358], [460, 1348], [380, 1338], [305, 1322]] },
+  { id: 'loop_jungle', kind: 'dirt', role: 'trail', label: '🌳 정글 숲길', width: 96, closed: false,
+    ctrl: [[305, 1322], [246, 1312], [190, 1284], [166, 1225], [168, 1160], [205, 1100], [265, 1076], [332, 1078], [386, 1070], [440, 1040], [490, 1000], [530, 960], [560, 900], [600, 862], [656, 850], [712, 864], [772, 872], [834, 858], [892, 824], [944, 792], [988, 774]] },
+  // ----- 지름길 3개 -----
+  { id: 'shortcut_meadow', kind: 'dirt', role: 'trail', label: '🌾 초원 지름길', width: 96, closed: false,
+    ctrl: [[1200, 1015], [1205, 1072], [1205, 1130], [1188, 1198], [1164, 1268], [1152, 1330], [1170, 1388], [1210, 1398]] },
+  { id: 'shortcut_east', kind: 'dirt', role: 'trail', label: '🦴 해변 지름길', width: 96, closed: false,
+    ctrl: [[1414, 774], [1452, 826], [1512, 858], [1580, 878], [1660, 896], [1740, 914], [1820, 932], [1882, 941]] },
+  { id: 'nw', kind: 'dirt', role: 'trail', label: '🥾 폭포 계곡 지름길(나무다리)', width: 96, closed: false,
+    ctrl: [[530, 960], [458, 896], [392, 836], [332, 764], [300, 716], [290, 676], [289, 640], [289, 604], [302, 574], [346, 540], [398, 506], [455, 491], [515, 488], [534, 489], [585, 497], [636, 513], [690, 548]] },
+  // ----- 보상형 샛길 2개 (막다른 길) -----
+  { id: 'spur_fossil', kind: 'gravel', role: 'trail', label: '🦴 화석 구덩이 샛길', width: 92, closed: false,
+    ctrl: [[1828, 536], [1876, 517], [1917, 493], [1946, 465], [1962, 440]] },
+  { id: 'spur_nest', kind: 'sandroad', role: 'beach', label: '🥚 알 둥지 샛길', width: 92, closed: false,
+    ctrl: [[1844, 1356], [1888, 1392], [1920, 1432], [1954, 1466], [1988, 1492]] },
 ];
 
 // 도로 종류 → 주행 표면(타이어 자국·먼지 색) 매핑. gravel 은 흙길, sandroad 는 모래 표면.
 export const SURF_MAP = { asphalt: 'asphalt', dirt: 'dirt', gravel: 'dirt', sandroad: 'sand', boardwalk: 'boardwalk' };
+
+const ROAD_TINT = { asphalt: '#8a8f9a', dirt: '#d1a066', gravel: '#c2b69f', sandroad: '#efd9a2', boardwalk: '#d8a66a' };
+// 두 재질색을 섞어 이음매 양쪽이 같은 중간색으로 만나게 (dirt → 중간색 → gravel 처럼 연속 그라데이션)
+function _mixHex(a, b, t = 0.5) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = (sh) => Math.round(((pa >> sh) & 255) * (1 - t) + ((pb >> sh) & 255) * t);
+  return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
 
 export const ROADS = _roadsDef.map((r) => {
   const pts = catmullRom(r.ctrl, 9, r.closed);
@@ -109,8 +137,50 @@ export const ROADS = _roadsDef.map((r) => {
   return { id: r.id, kind: r.kind, role: r.role, label: r.label, width: r.width, closed: r.closed, pts, cum, len, transition, blendKind };
 });
 
+// v6.1: 도로 끝단이 다른 도로와 이어지는지(합류·교차) 판정 — 곡선 루프가 끊겨 보이지 않게.
+//  - 같은 재질 이음: 페이드 없음 (이음매가 그대로 이어짐)
+//  - 다른 재질 이음: 상대 도로 재질색으로 페이드 (잔디 포기 없음) + 표면 전환 판정은 상대 재질
+//  - 막다른 끝(보상형 샛길 끝): 기존처럼 잔디/모래로 페이드
+function _roadEndDist(pt, road) {
+  const pts = road.pts, n = pts.length, limit = road.closed ? n : n - 1;
+  let bd = Infinity;
+  for (let i = 0; i < limit; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const l2 = dx * dx + dz * dz || 1;
+    let t = ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dz) / l2;
+    t = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(pt[0] - (a[0] + dx * t), pt[1] - (a[1] + dz * t));
+    if (d < bd) bd = d;
+  }
+  return bd;
+}
+for (const road of ROADS) {
+  road.joins = [true, false].map((atStart) => {
+    if (road.closed) return null;
+    const end = atStart ? road.pts[0] : road.pts[road.pts.length - 1];
+    let best = null;
+    for (const o of ROADS) {
+      if (o.id === road.id) continue;
+      const d = _roadEndDist(end, o);
+      if (!best || d < best.d) best = { d, other: o };
+    }
+    if (best && best.d <= (road.width + best.other.width) * 0.5 * 0.85) {
+      const o = best.other;
+      return {
+        road: o.id, kind: o.kind, dist: +best.d.toFixed(1), sameKind: o.kind === road.kind,
+        blendKind: o.kind === 'sandroad' ? 'sand' : o.kind === 'asphalt' ? 'asphalt' : 'dirt',
+        tint: _mixHex(ROAD_TINT[road.kind] || ROAD_TINT.dirt, ROAD_TINT[o.kind] || ROAD_TINT.dirt, 0.5),
+      };
+    }
+    return null;
+  });
+  road.transStart = !!road.transition && (!road.joins[0] || !road.joins[0].sameKind);
+  road.transEnd = !!road.transition && (!road.joins[1] || !road.joins[1].sameKind);
+}
+
 // 점 (x,z) 에서 가장 가까운 도로 중심선까지의 거리와 도로 정보.
-// v6: 도로 종류 · 양 끝 전환 구간(transition px) 여부 · 바깥 재질(blendKind)을 함께 돌려줍니다.
+// v6.1: 도로 종류 · 끝 전환 구간(transition px) 여부 · 바깥/이음 재질(blendKind)을 함께 돌려줍니다.
 export function nearestRoad(x, z) {
   let best = { dist: Infinity, road: null, px: 0, pz: 0, kind: null, role: null, half: 0, s: 0, len: 0, endDist: Infinity, transition: false, blendKind: 'dirt' };
   for (const road of ROADS) {
@@ -129,9 +199,17 @@ export function nearestRoad(x, z) {
         const segLen = Math.sqrt(l2);
         const s = (road.cum ? road.cum[i] : 0) + segLen * t;
         const endDist = road.closed ? Infinity : Math.min(s, road.len - s);
+        const nearStart = !road.closed && road.transStart && s < road.transition;
+        const nearEnd = !road.closed && road.transEnd && (road.len - s) < road.transition;
+        const inTrans = !!(nearStart || nearEnd);
+        let bk = road.blendKind || 'dirt';
+        if (inTrans) {
+          const j = nearStart ? road.joins[0] : road.joins[1];
+          if (j && !j.sameKind) bk = j.blendKind;
+        }
         best = {
           dist: d, road: road.id, px, pz, kind: road.kind, role: road.role, half: road.width / 2,
-          s, len: road.len || 0, endDist, transition: !!road.transition && endDist < road.transition, blendKind: road.blendKind || 'dirt',
+          s, len: road.len || 0, endDist, transition: inTrans, blendKind: bk,
         };
       }
     }
@@ -139,30 +217,39 @@ export function nearestRoad(x, z) {
   return best;
 }
 
-// ---------- 시작 위치: 중앙 시작 캠프 남쪽, 민트·노랑 탐험차가 왼쪽 아래(정면 3/4)를 바라보고 출발 ----------
-export const START = { x: 1215, z: 905, heading: (315 * Math.PI) / 180 };
+// ---------- v6.1: 캠프 2.5D 소품 (무료 자동화 파이프라인 — 모닥불·통나무 의자). 기존 평면 도형 대체 ----------
+//  캠프 한가운데 모닥불을 두고 양옆·뒤에 통나무 의자 3개. 시작 차는 캠프 남쪽 입구에서 모닥불을 바라봅니다.
+export const CAMP_ITEMS = [
+  { id: 'fire', kind: 'campfire', x: 1202, z: 836, h: 116 },
+  { id: 'seat1', kind: 'logseat', x: 1108, z: 872, h: 64, flip: false },
+  { id: 'seat2', kind: 'logseat', x: 1296, z: 872, h: 64, flip: true },
+  { id: 'seat3', kind: 'logseat', x: 1272, z: 798, h: 58, flip: true },
+];
+
+// ---------- 시작 위치: 중앙 시작 캠프 남쪽 입구, 민트·노랑 탐험차가 캠프 안쪽(왼쪽 위 3/4)을 바라보고 출발 ----------
+export const START = { x: 1200, z: 1022, heading: (315 * Math.PI) / 180 };
 
 // ---------- 건물 4채 (남서 구조 거점에 병원·소방·공작소, 북동 화석 발굴지 입구에 연구소) ----------
 export const BUILDINGS = [
   {
-    id: 'hospital', name: '공룡 병원', emoji: '🏥', sprite: 'bldg_hospital', x: 340, z: 1258, h: 300,
+    id: 'hospital', name: '병원', emoji: '🏥', sprite: 'bldg_hospital', x: 340, z: 1258, h: 300,
     hit: { type: 'rect', dx: 0, dz: -48, hw: 112, hh: 44, corner: 26 },
-    interact: { x: 340, z: 1346, r: 108, emoji: '💖', kind: 'heal', badge: '💖 공룡 병원 — 탭·빵빵으로 하트 치유!', message: '하트 반창고로 회복! 💖' },
+    interact: { x: 340, z: 1346, r: 108, emoji: '💖', kind: 'heal', badge: '💖 병원', message: '💖 회복!' },
   },
   {
-    id: 'garage', name: '자동차 공작소', emoji: '🛠️', sprite: 'bldg_garage', x: 800, z: 1250, h: 310,
+    id: 'garage', name: '공작소', emoji: '🛠️', sprite: 'bldg_garage', x: 800, z: 1250, h: 310,
     hit: { type: 'rect', dx: 0, dz: -50, hw: 150, hh: 46, corner: 28 },
-    interact: { x: 800, z: 1338, r: 110, emoji: '🌈', kind: 'tuning', badge: '🌈 자동차 공작소 — 탭·빵빵으로 무지개 튜닝!', message: '무지개 페인트 반짝! 경적 톤 전환 🎺' },
+    interact: { x: 800, z: 1338, r: 110, emoji: '🌈', kind: 'tuning', badge: '🌈 공작소', message: '🌈 튜닝!' },
   },
   {
     id: 'fire', name: '소방서', emoji: '🚒', sprite: 'bldg_fire', x: 560, z: 1258, h: 285,
     hit: { type: 'rect', dx: 0, dz: -46, hw: 84, hh: 44, corner: 24 },
-    interact: { x: 560, z: 1346, r: 108, emoji: '💦', kind: 'water', badge: '💦 소방서 — 탭·빵빵으로 물대포!', message: '파란 물대포 발사! 💦' },
+    interact: { x: 560, z: 1346, r: 108, emoji: '💦', kind: 'water', badge: '💦 소방서', message: '💦 물대포!' },
   },
   {
-    id: 'lab', name: '공룡 연구소', emoji: '🔬', sprite: 'bldg_lab', x: 1740, z: 450, h: 265,
+    id: 'lab', name: '연구소', emoji: '🔬', sprite: 'bldg_lab', x: 1740, z: 450, h: 265,
     hit: { type: 'rect', dx: 0, dz: -48, hw: 100, hh: 46, corner: 26 },
-    interact: { x: 1740, z: 538, r: 105, emoji: '🔬', kind: 'lab', badge: '🔬 공룡 연구소 — 탭·빵빵으로 만난 공룡 스티커판!', message: '만난 공룡 스티커판을 열었어요! 🔬' },
+    interact: { x: 1740, z: 538, r: 105, emoji: '🔬', kind: 'lab', badge: '🔬 연구소', message: '🔬 스티커!' },
   },
 ];
 
@@ -189,15 +276,15 @@ const _propsExplicit = [
 
   // --- 서쪽 울창한 정글 (나무 줄기만 작은 원) ---
   { id: 'jg01', kind: 'tree_green', x: 140, z: 640 },
-  { id: 'jg02', kind: 'tree_green', x: 250, z: 690 },
+  { id: 'jg02', kind: 'tree_green', x: 180, z: 590 },
   { id: 'jg03', kind: 'tree_green', x: 120, z: 800 },
   { id: 'jg04', kind: 'tree_green', x: 150, z: 920 },
   { id: 'jg05', kind: 'tree_green', x: 120, z: 1060 },
-  { id: 'jg06', kind: 'tree_green', x: 170, z: 1170 },
-  { id: 'jg07', kind: 'tree_green', x: 340, z: 650 },
+  { id: 'jg06', kind: 'tree_green', x: 110, z: 1120 },
+  { id: 'jg07', kind: 'tree_green', x: 430, z: 740 },
   { id: 'jg08', kind: 'tree_green', x: 420, z: 640 },
   { id: 'jg09', kind: 'tree_green', x: 480, z: 760 },
-  { id: 'jg10', kind: 'tree_green', x: 400, z: 800 },
+  { id: 'jg10', kind: 'tree_green', x: 450, z: 800 },
   { id: 'jg11', kind: 'tree_green', x: 290, z: 930 },
   { id: 'jg12', kind: 'tree_green', x: 620, z: 700 },
   { id: 'jg13', kind: 'tree_green', x: 680, z: 780 },
@@ -205,7 +292,7 @@ const _propsExplicit = [
   { id: 'jg15', kind: 'tree_green', x: 500, z: 1120 },
   { id: 'jg16', kind: 'tree_green', x: 660, z: 1080 },
   { id: 'jg17', kind: 'tree_green', x: 620, z: 1130 },
-  { id: 'jg18', kind: 'tree_green', x: 240, z: 1010 },
+  { id: 'jg18', kind: 'tree_green', x: 270, z: 985 },
   { id: 'jfl1', kind: 'flowers', x: 360, z: 900 },
   { id: 'jfl2', kind: 'flowers', x: 600, z: 1060 },
   { id: 'jbs1', kind: 'bush', x: 450, z: 880 },
@@ -216,40 +303,40 @@ const _propsExplicit = [
   // --- 북서 폭포 계곡 ---
   { id: 'wf1', kind: 'waterfall', x: 540, z: 252 },
   { id: 'br1', kind: 'bridge', x: 534, z: 537, rot: 0.0 },
-  { id: 'vw1', kind: 'rock', x: 680, z: 360 },
-  { id: 'vw2', kind: 'rock', x: 420, z: 390 },
+  { id: 'vw1', kind: 'rock', x: 470, z: 310 },
+  { id: 'vw2', kind: 'rock', x: 385, z: 360 },
   { id: 'vw3', kind: 'mossrock', x: 300, z: 430 },
-  { id: 'vg1', kind: 'tree_green', x: 760, z: 330 },
+  { id: 'vg1', kind: 'tree_green', x: 875, z: 325 },
   { id: 'vg2', kind: 'tree_green', x: 820, z: 470 },
-  { id: 'vg3', kind: 'tree_green', x: 600, z: 330 },
+  { id: 'vg3', kind: 'tree_green', x: 720, z: 255 },
   { id: 'vfl1', kind: 'flowers', x: 700, z: 440 },
   { id: 'vfl2', kind: 'flowers', x: 800, z: 540 },
 
   // --- 북쪽 바위산·동굴 ---
   { id: 'cave1', kind: 'cave', x: 1210, z: 380 },
-  { id: 'rk01', kind: 'rock', x: 1000, z: 380 },
-  { id: 'rk02', kind: 'rock', x: 1420, z: 400 },
-  { id: 'rk03', kind: 'rock', x: 1020, z: 500 },
-  { id: 'rk04', kind: 'rock', x: 900, z: 500 },
-  { id: 'rk05', kind: 'rock', x: 1520, z: 390 },
-    { id: 'rms1', kind: 'mossrock', x: 1450, z: 470 },
+  { id: 'rk01', kind: 'rock', x: 980, z: 350 },
+  { id: 'rk02', kind: 'rock', x: 1470, z: 545 },
+  { id: 'rk03', kind: 'rock', x: 960, z: 545 },
+  { id: 'rk04', kind: 'rock', x: 880, z: 530 },
+  { id: 'rk05', kind: 'rock', x: 1495, z: 300 },
+    { id: 'rms1', kind: 'mossrock', x: 1400, z: 295 },
   
   // --- 북동 화석 발굴지 ---
   { id: 'fr1', kind: 'fossilrock', x: 2060, z: 360 },
   { id: 'fr2', kind: 'fossilrock', x: 1590, z: 330 },
   { id: 'fr3', kind: 'fossilrock', x: 1680, z: 790 },
-  { id: 'fr4', kind: 'rock', x: 1545, z: 470 },
-  { id: 'fms1', kind: 'mossrock', x: 1980, z: 620 },
+  { id: 'fr4', kind: 'rock', x: 1600, z: 600 },
+  { id: 'fms1', kind: 'mossrock', x: 1790, z: 650 },
 
   // --- 남쪽 넓은 초원 서식지 ---
   { id: 'mtg1', kind: 'tree_green', x: 860, z: 1470 },
-  { id: 'mtg2', kind: 'tree_green', x: 1460, z: 1520 },
+  { id: 'mtg2', kind: 'tree_green', x: 1410, z: 1540 },
   { id: 'mtg3', kind: 'tree_sakura', x: 760, z: 1530 },
   { id: 'mtg4', kind: 'tree_green', x: 1000, z: 1550 },
-  { id: 'mms1', kind: 'mossrock', x: 1020, z: 1470 },
+  { id: 'mms1', kind: 'mossrock', x: 985, z: 1505 },
   { id: 'mms2', kind: 'mossrock', x: 1450, z: 1310 },
   { id: 'mrk1', kind: 'rock', x: 1530, z: 1350 },
-  { id: 'mfl1', kind: 'flowers', x: 1120, z: 1240 },
+  { id: 'mfl1', kind: 'flowers', x: 1080, z: 1250 },
   { id: 'mfl2', kind: 'flowers', x: 1290, z: 1290 },
   { id: 'mfl3', kind: 'flowers', x: 1100, z: 1440 },
   { id: 'mfl4', kind: 'flowers', x: 1280, z: 1480 },
@@ -260,7 +347,7 @@ const _propsExplicit = [
   { id: 'mbs3', kind: 'bush', x: 1130, z: 1530 },
 
   // --- 남서 구조 거점 주변 ---
-  { id: 'rtg1', kind: 'tree_green', x: 150, z: 1240 },
+  { id: 'rtg1', kind: 'tree_green', x: 105, z: 1310 },
   { id: 'rtg2', kind: 'tree_green', x: 220, z: 1450 },
   { id: 'rtg3', kind: 'tree_green', x: 460, z: 1470 },
   { id: 'rtg4', kind: 'tree_sakura', x: 680, z: 1490 },
@@ -280,16 +367,16 @@ const _propsExplicit = [
   { id: 'bp8', kind: 'tree_palm', x: Math.round(shoreX(1200) - 30), z: 1200 },
   { id: 'bp9', kind: 'tree_palm', x: Math.round(shoreX(1340) - 48), z: 1340 },
   { id: 'bp10', kind: 'tree_palm', x: Math.round(shoreX(1460) - 48), z: 1460 },
-  { id: 'bfl1', kind: 'flowers', x: 1960, z: 760 },
+  { id: 'bfl1', kind: 'flowers', x: 1920, z: 772 },
   { id: 'bfl2', kind: 'flowers', x: 1700, z: 1010 },
   { id: 'bbs1', kind: 'bush', x: 1900, z: 1100 },
   { id: 'bms1', kind: 'mossrock', x: 1780, z: 780 },
   { id: 'brk1', kind: 'rock', x: 2120, z: 760 },
 
   // --- 남동 해변 알 둥지 ---
-  { id: 'ntg1', kind: 'tree_palm', x: 1710, z: 1470 },
+  { id: 'ntg1', kind: 'tree_palm', x: 1730, z: 1520 },
   { id: 'nfl1', kind: 'flowers', x: 1880, z: 1510 },
-  { id: 'nms1', kind: 'mossrock', x: 1620, z: 1420 },
+  { id: 'nms1', kind: 'mossrock', x: 1650, z: 1330 },
 ];
 
 export const PROPS = _propsExplicit;
@@ -300,52 +387,52 @@ export function bridgeDeckCenter(p = PROPS.find((q) => q.kind === 'bridge')) {
 }
 export const DINO_DEFS = [
   {
-    id: 'brachio', name: '브라키오사우루스', emoji: '🦕', mode: 'glb', glb: 'brachio', voiceKey: 'greet_brachio',
+    id: 'brachio', name: '브라키오사우루스', nick: '브라키오', emoji: '🦕', mode: 'glb', glb: 'brachio', voiceKey: 'greet_brachio',
     home: { x: 690, z: 470 }, h: Math.round(SCALE.dinoBase.brachio * SCALE.dinoScale), greetRadius: 195, lookRadius: 360, hornRadius: 430,
     hover: 0, idleFlip: false, tint: '#37b26b',
-    greetStyle: 'neckSway', greetShout: '길쭉 목 인사~', greetLine: '안녕! 나는 브라키오사우루스야!',
+    greetStyle: 'neckSway', greetShout: '길쭉 목 인사~', greetLine: '안녕!',
   },
   {
-    id: 'trike', name: '트리케라톱스', emoji: '🦖', mode: 'glb', glb: 'trike', voiceKey: 'greet_trike',
+    id: 'trike', name: '트리케라톱스', nick: '트리케라', emoji: '🦖', mode: 'glb', glb: 'trike', voiceKey: 'greet_trike',
     home: { x: 1345, z: 1120 }, h: Math.round(SCALE.dinoBase.trike * SCALE.dinoScale), greetRadius: 150, lookRadius: 340, hornRadius: 400,
     hover: 0, idleFlip: false, tint: '#e0622e',
-    greetStyle: 'stomp', greetShout: '쿵쿵! 뿔 인사!', greetLine: '안녕! 나는 트리케라톱스야!',
+    greetStyle: 'stomp', greetShout: '쿵쿵! 뿔 인사!', greetLine: '안녕!',
   },
   {
-    id: 'trex', name: '티라노사우루스', emoji: '🦖', mode: 'sprite', sprite: 'dino_trex', voiceKey: 'name_trex',
+    id: 'trex', name: '티라노사우루스', nick: '티라노', emoji: '🦖', mode: 'sprite', sprite: 'dino_trex', voiceKey: 'name_trex',
     home: { x: 560, z: 1020 }, h: Math.round(SCALE.dinoBase.trex * SCALE.dinoScale), greetRadius: 160, lookRadius: 300, hornRadius: 360,
     hover: 0, idleFlip: true, tint: '#e0764a',
-    greetStyle: 'roarBounce', greetShout: '으르렁! 안녕!', greetLine: '안녕! 나는 티라노사우루스야!',
+    greetStyle: 'roarBounce', greetShout: '으르렁! 안녕!', greetLine: '안녕!',
   },
   {
-    id: 'stego', name: '스테고사우루스', emoji: '🦕', mode: 'sprite', sprite: 'dino_stego', voiceKey: 'name_stego',
-    home: { x: 1330, z: 1405 }, h: Math.round(SCALE.dinoBase.stego * SCALE.dinoScale), greetRadius: 155, lookRadius: 290, hornRadius: 350,
+    id: 'stego', name: '스테고사우루스', nick: '스테고', emoji: '🦕', mode: 'sprite', sprite: 'dino_stego', voiceKey: 'name_stego',
+    home: { x: 1310, z: 1300 }, h: Math.round(SCALE.dinoBase.stego * SCALE.dinoScale), greetRadius: 155, lookRadius: 290, hornRadius: 350,
     hover: 0, idleFlip: true, tint: '#3fa0a6',
-    greetStyle: 'tailSway', greetShout: '살랑살랑~', greetLine: '안녕! 나는 스테고사우루스야!',
+    greetStyle: 'tailSway', greetShout: '살랑살랑~', greetLine: '안녕!',
   },
   {
-    id: 'ptera', name: '프테라노돈', emoji: '🪽', mode: 'sprite', sprite: 'dino_ptera', voiceKey: 'name_ptero',
+    id: 'ptera', name: '프테라노돈', nick: '프테라', emoji: '🪽', mode: 'sprite', sprite: 'dino_ptera', voiceKey: 'name_ptero',
     home: { x: 1355, z: 545 }, h: Math.round(SCALE.dinoBase.ptera * SCALE.dinoScale), greetRadius: 160, lookRadius: 300, hornRadius: 360,
     hover: 34, idleFlip: true, tint: '#5c9ef0',
-    greetStyle: 'airLoop', greetShout: '끼룩! 빙글빙글~', greetLine: '안녕! 나는 프테라노돈이야!',
+    greetStyle: 'airLoop', greetShout: '끼룩! 빙글빙글~', greetLine: '안녕!',
   },
   {
-    id: 'para', name: '파라사우롤로푸스', emoji: '🦕', mode: 'sprite', sprite: 'dino_para', voiceKey: 'name_parasaur',
-    home: { x: 1055, z: 1360 }, h: Math.round(SCALE.dinoBase.para * SCALE.dinoScale), greetRadius: 160, lookRadius: 300, hornRadius: 360,
+    id: 'para', name: '파라사우롤로푸스', nick: '파라', emoji: '🦕', mode: 'sprite', sprite: 'dino_para', voiceKey: 'name_parasaur',
+    home: { x: 955, z: 1420 }, h: Math.round(SCALE.dinoBase.para * SCALE.dinoScale), greetRadius: 160, lookRadius: 300, hornRadius: 360,
     hover: 0, idleFlip: true, tint: '#e8b23a',
-    greetStyle: 'happyHop', greetShout: '신나게 폴짝!', greetLine: '안녕! 나는 파라사우롤로푸스야!',
+    greetStyle: 'happyHop', greetShout: '신나게 폴짝!', greetLine: '안녕!',
   },
   {
-    id: 'ankylo', name: '안킬로사우루스', emoji: '🦕', mode: 'sprite', sprite: 'dino_ankylo', voiceKey: 'name_ankylo',
-    home: { x: 1620, z: 455 }, h: Math.round(SCALE.dinoBase.ankylo * SCALE.dinoScale), greetRadius: 155, lookRadius: 290, hornRadius: 350,
+    id: 'ankylo', name: '안킬로사우루스', nick: '안킬로', emoji: '🦕', mode: 'sprite', sprite: 'dino_ankylo', voiceKey: 'name_ankylo',
+    home: { x: 1560, z: 522 }, h: Math.round(SCALE.dinoBase.ankylo * SCALE.dinoScale), greetRadius: 155, lookRadius: 290, hornRadius: 350,
     hover: 0, idleFlip: true, tint: '#b07a45',
-    greetStyle: 'spin', greetShout: '빙글빙글!', greetLine: '안녕! 나는 안킬로사우루스야!',
+    greetStyle: 'spin', greetShout: '빙글빙글!', greetLine: '안녕!',
   },
   {
-    id: 'raptor', name: '벨로키랍토르', emoji: '🦖', mode: 'sprite', sprite: 'dino_raptor', voiceKey: 'name_veloci',
+    id: 'raptor', name: '벨로키랍토르', nick: '벨로키', emoji: '🦖', mode: 'sprite', sprite: 'dino_raptor', voiceKey: 'name_veloci',
     home: { x: 800, z: 800 }, h: Math.round(SCALE.dinoBase.raptor * SCALE.dinoScale), greetRadius: 155, lookRadius: 290, hornRadius: 350,
     hover: 0, idleFlip: true, tint: '#7abf48',
-    greetStyle: 'rapidHop', greetShout: '깡총깡총!', greetLine: '안녕! 나는 벨로키랍토르야!',
+    greetStyle: 'rapidHop', greetShout: '깡총깡총!', greetLine: '안녕!',
   },
 ];
 
@@ -365,12 +452,12 @@ export const INTERACTION = {
 // ---------- v5.1/v6: 내가 색칠한 공룡 전시대 자리 (시작 캠프 바깥 잔디 띠) ----------
 // 캠프에서 뻗은 방사형 길 사이의 빈 잔디 자리 6곳 (auditExhibits 로 자동 점검)
 export const EXHIBIT_SLOTS = [
-  { id: 'ex1', x: 1082, z: 606, flip: false },   // 캠프 북서 (폭포 가는 길 옆)
-  { id: 'ex2', x: 1365, z: 574, flip: true },    // 캠프 북동 (바위산·화석 가는 길 사이)
-  { id: 'ex3', x: 1540, z: 760, flip: true },    // 캠프 동쪽 (해변 가는 길 옆)
-  { id: 'ex4', x: 1510, z: 973, flip: true },    // 캠프 남동 (알 둥지 가는 길 옆)
-  { id: 'ex5', x: 1339, z: 1159, flip: true },   // 캠프 남쪽 (초원 가는 길 옆)
-  { id: 'ex6', x: 901, z: 999, flip: false },    // 캠프 남서 (정글 가는 길 옆)
+  { id: 'ex1', x: 1095, z: 560, flip: false },   // 캠프 북서 (캠프 주차 아치 바깥 잔디)
+  { id: 'ex2', x: 1365, z: 574, flip: true },    // 캠프 북동 (주차 아치·해변 지름길 사이 잔디)
+  { id: 'ex3', x: 1205, z: 545, flip: false },   // 캠프 북쪽 (주차 아치 바로 위 잔디 — 빈 안내 이젤 자리)
+  { id: 'ex4', x: 1510, z: 973, flip: true },    // 캠프 남동 (해변 지름길 남쪽 잔디)
+  { id: 'ex5', x: 1339, z: 1159, flip: true },   // 캠프 남쪽 (초원 지름길 옆 잔디)
+  { id: 'ex6', x: 901, z: 999, flip: false },    // 캠프 남서 (정글 숲길 옆 잔디)
 ];
 export const EXHIBIT_MAX = EXHIBIT_SLOTS.length;
 export const EXHIBIT_REACT = 1.6;
@@ -381,24 +468,24 @@ export const EXHIBIT_TAP_PAD = 62;
 export const V6_HOUSE = { x: 1610, z: 1050, h: 252 };                                  // B-3 공룡 집 — 캠프 남동 잔디
 export const V6_BRIDGE = { x: 290, z: 618, deckZ: 650, h: 236, sprite: 'v51_bridge_west', rot: 1.44 }; // B-4 새 다리 — 서쪽 강 하류
 export const V6_DECOR_PADS = [
-  { pad: 0, x: 1295, z: 656 },
+  { pad: 0, x: 1440, z: 630 },
   { pad: 1, x: 1411, z: 937 },
-  { pad: 2, x: 1295, z: 1064 },
+  { pad: 2, x: 1330, z: 1045 },
   { pad: 3, x: 996, z: 955 },
 ];
 
 // ---------- 황금 별 10개 (방사형 탐험 코스) ----------
 export const STARS = [
-  { id: 1, x: 1205, z: 1120, hint: '초원 흙길' },
+  { id: 1, x: 1205, z: 1120, hint: '초원 지름길' },
   { id: 2, x: 840, z: 890, hint: '정글 숲길 입구' },
-  { id: 3, x: 480, z: 950, hint: '정글 오솔길' },
-  { id: 4, x: 640, z: 540, hint: '폭포 계곡길' },
-  { id: 5, x: 420, z: 490, hint: '나무다리 건너' },
-  { id: 6, x: 1204, z: 560, hint: '바위산 자갈길' },
-  { id: 7, x: 1210, z: 450, hint: '바위산 동굴 앞' },
-  { id: 8, x: 1800, z: 535, hint: '화석 발굴지 길' },
+  { id: 3, x: 510, z: 980, hint: '정글 오솔길' },
+  { id: 4, x: 638, z: 512, hint: '폭포 계곡길' },
+  { id: 5, x: 425, z: 496, hint: '나무다리 건너' },
+  { id: 6, x: 1130, z: 447, hint: '바위산 자갈길' },
+  { id: 7, x: 1204, z: 440, hint: '바위산 동굴 앞' },
+  { id: 8, x: 1958, z: 443, hint: '화석 구덩이' },
   { id: 9, x: 1880, z: 942, hint: '야자수 해변' },
-  { id: 10, x: 1780, z: 1345, hint: '알 둥지 모래길' },
+  { id: 10, x: 1985, z: 1489, hint: '알 둥지 샛길' },
 ];
 export const STAR_TOTAL = STARS.length;
 export const STAR_RADIUS = 64;
@@ -406,9 +493,9 @@ export const STAR_HOVER = 26;
 
 // ---------- 숨은 공룡 알 3개 (정글·폭포 계곡·화석 발굴지의 큰 발자국을 따라가면 발견!) ----------
 export const EGGS = [
-  { id: 'egg1', x: 740, z: 800, hint: '정글 숲길 곁', baby: '아기 트리케라톱스', emoji: '🐣', shell: '#8fe3a1', voiceKey: 'greet_trike', line: '톡! 아기 트리케라톱스가 인사해요!' },
-  { id: 'egg2', x: 640, z: 470, hint: '폭포 계곡 새 둥지', baby: '아기 스테고사우루스', emoji: '🐣', shell: '#7cc8ea', voiceKey: 'name_stego', line: '톡! 아기 스테고사우루스가 인사해요!' },
-  { id: 'egg3', x: 1900, z: 560, hint: '화석 발굴지 모래 구덩이', baby: '아기 파라사우롤로푸스', emoji: '🐣', shell: '#f4cf6a', voiceKey: 'name_parasaur', line: '톡! 아기 파라사우롤로푸스가 인사해요!' },
+  { id: 'egg1', x: 740, z: 800, hint: '정글 숲길 곁', baby: '아기 트리케라', emoji: '🐣', shell: '#8fe3a1', voiceKey: 'greet_trike', line: '톡! 아기 트리케라' },
+  { id: 'egg2', x: 440, z: 425, hint: '폭포 계곡 새 둥지', baby: '아기 스테고', emoji: '🐣', shell: '#7cc8ea', voiceKey: 'name_stego', line: '톡! 아기 스테고' },
+  { id: 'egg3', x: 1865, z: 662, hint: '화석 발굴지 모래 구덩이', baby: '아기 파라', emoji: '🐣', shell: '#f4cf6a', voiceKey: 'name_parasaur', line: '톡! 아기 파라' },
 ];
 export const EGG_RADIUS = 66;
 export const EGG_WOBBLE_TIME = 1.05;
@@ -639,14 +726,14 @@ export function clearanceAt(x, z, shapes = shapeList()) {
 // ---------- 구역(탐험 기록용) — 9개 자연 구역 (발견 순서: 캠프 → 정글/초원 → 폭포/바위산/화석 → 해변/알 둥지/구조 거점) ----------
 export const ZONES = [
   { id: 'camp', emoji: '🏕️', name: '시작 캠프', mx: 1200, mz: 860, order: 1 },
-  { id: 'meadow', emoji: '🌾', name: '초원 서식지', mx: 1220, mz: 1330, order: 2 },
+  { id: 'meadow', emoji: '🌾', name: '초원', mx: 1220, mz: 1330, order: 2 },
   { id: 'jungle', emoji: '🌳', name: '정글', mx: 430, mz: 900, order: 2 },
-  { id: 'waterfall', emoji: '💦', name: '폭포 계곡', mx: 530, mz: 470, order: 3 },
-  { id: 'rocky', emoji: '⛰️', name: '바위산 동굴', mx: 1210, mz: 450, order: 3 },
-  { id: 'fossil', emoji: '🦴', name: '화석 발굴지', mx: 1850, mz: 470, order: 3 },
-  { id: 'beach', emoji: '🏖️', name: '야자수 해변', mx: 2040, mz: 980, order: 4 },
-  { id: 'nest', emoji: '🥚', name: '해변 알 둥지', mx: 1900, mz: 1440, order: 4 },
-  { id: 'rescue', emoji: '🏥', name: '구조 거점', mx: 600, mz: 1300, order: 4 },
+  { id: 'waterfall', emoji: '💦', name: '폭포', mx: 530, mz: 470, order: 3 },
+  { id: 'rocky', emoji: '⛰️', name: '바위산', mx: 1210, mz: 450, order: 3 },
+  { id: 'fossil', emoji: '🦴', name: '화석', mx: 1850, mz: 470, order: 3 },
+  { id: 'beach', emoji: '🏖️', name: '해변', mx: 2040, mz: 980, order: 4 },
+  { id: 'nest', emoji: '🥚', name: '알 둥지', mx: 1900, mz: 1440, order: 4 },
+  { id: 'rescue', emoji: '🏥', name: '구조대', mx: 600, mz: 1300, order: 4 },
 ];
 export const ZONE_TOTAL = ZONES.length;
 export function zoneInfo(id) { return ZONES.find((z) => z.id === id); }
@@ -658,12 +745,12 @@ export const V6_ZONE_GAME = {
 };
 
 export function zoneFor(x, z) {
-  if (Math.hypot(x - CAMP.x, z - CAMP.z) < 205) return zoneInfo('camp');
+  if (Math.hypot(x - CAMP.x, z - CAMP.z) < 215) return zoneInfo('camp');
   if (Math.hypot(x - 530, z - 470) < 235) return zoneInfo('waterfall');
   if (x >= 930 && x < 1560 && z < 570) return zoneInfo('rocky');
   if (x >= 1560 && x < 2010 && z < 690) return zoneInfo('fossil');
   if (Math.hypot(x - 600, z - 1300) < 340) return zoneInfo('rescue');
-  if (x < 860 && z >= 600 && z < 1260) return zoneInfo('jungle');
+  if (x < 860 && z >= 560 && z < 1330) return zoneInfo('jungle');
   if (x > 1860 && z >= 600 && z < 1180) return zoneInfo('beach');
   if (z >= 1050) {
     if (x > 1700 && z > 1180) return zoneInfo('nest');

@@ -253,8 +253,8 @@ function stickerHTML(engine) {
     const ok = met.has(d.id);
     return `<div class="adv4-sticker${ok ? ' met' : ''}" data-dino="${d.id}">
       <span class="st-emoji" aria-hidden="true">${d.emoji}</span>
-      <span class="st-name">${d.name}</span>
-      <span class="st-mark">${ok ? '✓ 만났어요!' : '아직 ···'}</span>
+      <span class="st-name">${d.nick || d.name}</span>
+      <span class="st-mark">${ok ? '✓' : '···'}</span>
     </div>`;
   }).join('');
   return cells;
@@ -276,7 +276,7 @@ export async function mountAdventureV6(root, ctx) {
         <canvas id="adv4-canvas" class="adv-canvas" aria-label="2.5D 공룡 자동차 모험"></canvas>
 
         <div class="adv-hud adv-top">
-          <button class="adv-chip adv-home" id="adv4-home" type="button" aria-label="홈으로 돌아가기">🏠 홈으로</button>
+          <button class="adv-chip adv-home" id="adv4-home" type="button" aria-label="홈으로 돌아가기">🏠 홈</button>
           <button class="adv-chip adv-return" id="adv4-return" type="button" aria-label="마지막 안전한 곳으로 복귀">↺ 복귀</button>
           <button class="adv-chip adv4-mission-chip" id="adv4-missions" type="button" aria-label="미니게임 미션 허브 열기">🎮 미션 <small id="adv4-missions-stars">⭐ 0/${MISSION_TOTAL}</small></button>
           <button class="adv-chip adv4-book-chip" id="adv4-book" type="button" aria-label="공룡 탐험 스티커 도감 열기">📖 도감 <small id="adv4-book-count">0/${MISSION_TOTAL + STAR_TOTAL + EGGS.length}</small></button>
@@ -315,15 +315,15 @@ export async function mountAdventureV6(root, ctx) {
         <div class="adv4-celebrate" id="adv4-celebrate" aria-hidden="true">
           <div class="adv4-celebrate-card" role="dialog" aria-label="별 10개 모두 모음 축하">
             <div class="adv4-celebrate-emoji" aria-hidden="true">🎉✨🌟⭐✨</div>
-            <h2>별 10개를 모두 모았어!</h2>
-            <p>시안아, 정말 멋지게 해냈어! 🎉</p>
-            <button id="adv4-celebrate-ok" type="button">신나게 계속 놀기 🚗</button>
+            <h2>별 10개 완성!</h2>
+            <p>시안이 최고! 🎉</p>
+            <button id="adv4-celebrate-ok" type="button">계속 놀기 🚗</button>
           </div>
         </div>
 
         <div class="adv4-lab-overlay" id="adv4-lab-overlay" aria-hidden="true">
           <div class="adv4-lab-card" role="dialog" aria-label="공룡 연구소 만난 공룡 스티커판">
-            <h3>🔬 공룡 연구소 — 만난 공룡 스티커판</h3>
+            <h3>🔬 공룡 스티커</h3>
             <div class="adv4-stickers" id="adv4-stickers"></div>
             <p class="adv4-lab-stats" id="adv4-lab-stats"></p>
             <button id="adv4-lab-close" type="button">닫기 ✕</button>
@@ -418,7 +418,7 @@ export async function mountAdventureV6(root, ctx) {
     stickersEl.innerHTML = stickerHTML(engine);
     const st = engine.getState();
     const met = engine.greetedIds.length;
-    labStatsEl.textContent = `만난 공룡 ${met} / ${DINO_DEFS.length}  ·  모은 별 ${st.starsCollected} / ${STAR_TOTAL}  ·  탐험한 구역 ${st.visitedZones.length} / ${ZONE_TOTAL}  ·  깬 알 ${st.eggsHatched} / ${EGGS.length}`;
+    labStatsEl.textContent = `🦕 ${met}/${DINO_DEFS.length} · ⭐ ${st.starsCollected}/${STAR_TOTAL} · 🗺️ ${st.visitedZones.length}/${ZONE_TOTAL} · 🥚 ${st.eggsHatched}/${EGGS.length}`;
     labOverlayEl.classList.add('show');
     labOverlayEl.setAttribute('aria-hidden', 'false');
     if (labAutoTimer) { clearTimeout(labAutoTimer); timers.delete(labAutoTimer); labAutoTimer = null; }
@@ -433,8 +433,8 @@ export async function mountAdventureV6(root, ctx) {
   };
   // v5.1: 축하 오버레이 문구 — 별 10개 / 미션 19개 황금 왕관 두 가지
   const CELEB_TEXT = {
-    stars: { emoji: '🎉✨🌟⭐✨', h2: '별 10개를 모두 모았어!', p: '시안아, 정말 멋지게 해냈어! 🎉' },
-    crown: { emoji: '👑✨🎉👑✨', h2: '황금 왕관을 받았어요!', p: '시안아, 미션 19개를 모두 해냈어! 정말 대단해! 👑' },
+    stars: { emoji: '🎉✨🌟⭐✨', h2: '별 10개 완성!', p: '시안이 최고! 🎉' },
+    crown: { emoji: '👑✨🎉👑✨', h2: '황금 왕관!', p: '미션 19개 완성! 시안이 최고! 👑' },
   };
   const setCelebrateText = (kind) => {
     const t = CELEB_TEXT[kind] || CELEB_TEXT.stars;
@@ -495,17 +495,17 @@ export async function mountAdventureV6(root, ctx) {
         return `<div class="adv4-bk-cell${got ? ' got' : ''}" data-mission="${m.id}">
           <span class="c-emoji" aria-hidden="true">${m.emoji}</span>
           <span class="c-name">${escHtml(m.word || m.short)}</span>
-          <span class="c-mark">${got ? '⭐ 완성!' : '···'}</span>
+          <span class="c-mark">${got ? '⭐' : '···'}</span>
         </div>`;
       }).join('');
       return `<div class="adv4-bk-sec" data-game="${g.id}">
-        <h4>${g.emoji} ${escHtml(g.title)} <small>⭐ ${done}/${list.length}</small></h4>
+        <h4>${g.emoji} ${escHtml({ rescue: '구조대', build: '건설', versus: '대결', explore: '탐험대' }[g.id] || g.title)} <small>⭐ ${done}/${list.length}</small></h4>
         <div class="adv4-bk-grid">${cells}</div>
       </div>`;
     }).join('');
     const starCells = Array.from({ length: STAR_TOTAL }, (_, i) => i + 1).map((n) => {
       const got = starSet.has(n);
-      return `<div class="adv4-bk-cell star${got ? ' got' : ''}" data-star="${n}"><span class="c-emoji" aria-hidden="true">⭐</span><span class="c-mark">${got ? '모음!' : '···'}</span></div>`;
+      return `<div class="adv4-bk-cell star${got ? ' got' : ''}" data-star="${n}"><span class="c-emoji" aria-hidden="true">⭐</span><span class="c-mark">${got ? '✓' : '···'}</span></div>`;
     }).join('');
     const eggCells = EGGS.map((e) => {
       const got = hatched.has(e.id);
@@ -513,19 +513,19 @@ export async function mountAdventureV6(root, ctx) {
     }).join('');
     const coloredCells = coloredDinos.length
       ? `<div class="adv4-bk-grid colored">${coloredDinos.map((d) => `<div class="adv4-bk-cell got" data-colored="${escHtml(d.id)}"><img src="${escHtml(d.png)}" alt="${escHtml(d.name)}" draggable="false"><span class="c-name">🎨 ${escHtml(d.name)}</span></div>`).join('')}</div>`
-      : `<div class="adv4-bk-empty">🎨 색칠한 공룡 없어요!</div>`;
-    bookSubEl.textContent = `미션 ${starsDone}/${MISSION_TOTAL} · 별 ${st.starsCollected}/${STAR_TOTAL} · 숨은 알 ${st.eggsHatched}/${EGGS.length} · 색칠한 공룡 ${coloredDinos.length}마리`;
+      : `<div class="adv4-bk-empty">🎨 없음</div>`;
+    bookSubEl.textContent = `🎮 ${starsDone}/${MISSION_TOTAL} · ⭐ ${st.starsCollected}/${STAR_TOTAL} · 🥚 ${st.eggsHatched}/${EGGS.length} · 🎨 ${coloredDinos.length}`;
     if (starsDone >= MISSION_TOTAL) {
       bookCrownEl.className = 'adv4-book-crown';
-      bookCrownEl.textContent = '👑 황금 왕관 획득! 미션 19개를 모두 해냈어요!';
+      bookCrownEl.textContent = '👑 황금 왕관!';
     } else {
       bookCrownEl.className = 'adv4-book-crown locked';
-      bookCrownEl.textContent = `👑 미션 19개를 모두 해내면 황금 왕관을 받아요! (${starsDone}/${MISSION_TOTAL})`;
+      bookCrownEl.textContent = `👑 ${starsDone}/${MISSION_TOTAL}`;
     }
     bookBodyEl.innerHTML = `${missionSecs}
-      <div class="adv4-bk-sec"><h4>⭐ 황금 별 <small>${st.starsCollected}/${STAR_TOTAL}</small></h4><div class="adv4-bk-grid stars">${starCells}</div></div>
-      <div class="adv4-bk-sec"><h4>🥚 숨은 공룡 알 <small>${st.eggsHatched}/${EGGS.length}</small></h4><div class="adv4-bk-grid eggs">${eggCells}</div></div>
-      <div class="adv4-bk-sec"><h4>🎨 내가 색칠한 공룡 <small>${coloredDinos.length}마리</small></h4>${coloredCells}</div>`;
+      <div class="adv4-bk-sec"><h4>⭐ 별 <small>${st.starsCollected}/${STAR_TOTAL}</small></h4><div class="adv4-bk-grid stars">${starCells}</div></div>
+      <div class="adv4-bk-sec"><h4>🥚 알 <small>${st.eggsHatched}/${EGGS.length}</small></h4><div class="adv4-bk-grid eggs">${eggCells}</div></div>
+      <div class="adv4-bk-sec"><h4>🎨 내 공룡 <small>${coloredDinos.length}</small></h4>${coloredCells}</div>`;
     if (bookCountEl) bookCountEl.textContent = `${starsDone + st.starsCollected + st.eggsHatched}/${MISSION_TOTAL + STAR_TOTAL + EGGS.length}`;
   }
   function openBook() { if (!engine) return; bookShown = true; renderBook(); bookOverlayEl.classList.add('show'); bookOverlayEl.setAttribute('aria-hidden', 'false'); }
@@ -620,18 +620,18 @@ export async function mountAdventureV6(root, ctx) {
         } else if (type === 'greet') {
           if (celebrateEl.classList.contains('show')) return; // 축하 배너가 떠 있는 동안은 인사 배너를 가리지 않음
           const emoji = data.emoji || (DINO_DEFS.find((d) => d.id === data.id) || {}).emoji || '🦕';
-          showGreet(`👋 ${data.id ? emoji + ' ' : ''}${data.name || ''}: ${data.line || '안녕!'}`);
-          later(() => { if (greetEl.textContent.includes(data.name || '안녕')) hideGreet(); }, 2600);
+          showGreet(`👋 ${data.id ? emoji + ' ' : ''}${data.name || ''}`);
+          later(() => { if (greetEl.textContent.includes(data.name || '안녕')) hideGreet(); }, 2200);
         } else if (type === 'greetEnd') {
           hideGreet();
         } else if (type === 'unstick') {
-          showToast(data.message || '차가 끼어서 살짝 도와줬어요!', 2200);
+          showToast(data.message || '끼었어! 도와줄게 🚙', 2200);
         } else if (type === 'return') {
-          showToast(data.message || '마지막 안전한 곳으로 돌아왔어요!', 1900);
+          showToast(data.message || '안전한 곳으로! 🏠', 1900);
         } else if (type === 'buildingZone') {
           if (data.enter) {
             badgeBuildingId = data.id;
-            badgeEl.innerHTML = `${data.badge}<small>· 탭하기</small>`;
+            badgeEl.innerHTML = `${data.badge}<small>👆</small>`;
             badgeEl.classList.add('show');
             if (badgeHideTimer) { clearTimeout(badgeHideTimer); timers.delete(badgeHideTimer); badgeHideTimer = null; }
           } else {
@@ -639,7 +639,7 @@ export async function mountAdventureV6(root, ctx) {
             badgeEl.classList.remove('show');
           }
         } else if (type === 'buildingInteract') {
-          showToast(data.message || `${data.emoji || ''} ${data.name || ''} 반응!`, 1900);
+          showToast(data.message || `${data.emoji || ''} ${data.name || ''}`, 1900);
           // 연구소: 들어가면 스티커판이 잠깐 열리고(4.2초 뒤 자동 닫힘), 배지 탭/경적이면 계속 열어 둠
           if (data.kind === 'lab') openLabBoard(data.source === 'near' ? 4200 : 0);
         } else if (type === 'eggWobble') {
@@ -650,7 +650,7 @@ export async function mountAdventureV6(root, ctx) {
           eggPopEl.textContent = '톡! 🐣';
           eggPopEl.classList.remove('show'); void eggPopEl.offsetWidth; eggPopEl.classList.add('show');
           later(() => eggPopEl.classList.remove('show'), 1050);
-          showGreet(`🥚→${data.emoji} ${data.line || (data.baby + '가 인사해요!')}`);
+          showGreet(`🥚→${data.emoji} ${data.line || data.baby}`);
           later(() => { if (greetEl.textContent.includes('🥚→')) hideGreet(); }, 3000);
         } else if (type === 'celebrate') {
           starCountEl.textContent = String(data.count);
@@ -662,19 +662,19 @@ export async function mountAdventureV6(root, ctx) {
           // v5.1: 색칠한 공룡 전시대 — 탭/근접 시 기쁨 반응 + 이름 배너 + 짧은 음성
           if (!data) return;
           if (celebrateEl.classList.contains('show')) return;
-          showGreet(`🎨 내가 칠한 ${data.name}! 정말 멋져요! 💖`);
-          later(() => { if (greetEl.textContent.includes('내가 칠한')) hideGreet(); }, 2700);
+          showGreet(`🎨 ${data.name}!`);
+          later(() => { if (greetEl.textContent.includes('🎨')) hideGreet(); }, 2400);
           if (!engine.muted) {
             try { sayMgVoice(`우와! 시안이가 색칠한 ${data.name}이에요! 정말 멋져요!`, { voiceKey: 'mg_exhibit', force: true }); } catch (_) { /* noop */ }
           }
         } else if (type === 'zone') {
-          showToast(`🗺️ 새 구역 발견: ${data.emoji} ${data.name} (${data.visited}/${data.total})`, 1700);
+          showToast(`${data.emoji} ${data.name} 🗺️`, 1500);
         }
       },
     });
   } catch (err) {
     console.error('[adventure-v4] 2.5D 화면을 열지 못했어요', err);
-    showToast('2.5D 모험 화면을 열지 못했어요. 홈으로 돌아가 다시 열어 볼게요.', 2800);
+    showToast('다시 열어 볼게요!', 2800);
     later(() => { if (!engine) ctx.navigate('#/home'); }, 500);
   }
 
@@ -818,7 +818,7 @@ export async function mountAdventureV6(root, ctx) {
       const m = engine.setMuted(!engine.muted);
       try { localStorage.setItem(MUTE_KEY, m ? '1' : '0'); } catch (_) { /* noop */ }
       applyMuteUI();
-      showToast(m ? '소리를 껐어요 🔇' : '소리를 켰어요 🔊', 1200);
+      showToast(m ? '🔇 꺼짐' : '🔊 켜짐', 1200);
     });
 
     // ---- HUD 갱신 (구역명 · 별) ----
@@ -837,7 +837,7 @@ export async function mountAdventureV6(root, ctx) {
         zoneMissionGame = gid;
         if (gid) {
           const g = gameDef(gid);
-          zoneMissionBtn.innerHTML = `${g.emoji} ${g.title} 열기 🎮`;
+          zoneMissionBtn.innerHTML = `${g.emoji} ${({ rescue: '구조대', build: '건설', versus: '대결', explore: '탐험대' }[g.id]) || g.title} 🎮`;
           zoneMissionBtn.classList.add('show');
         } else {
           zoneMissionBtn.classList.remove('show');
