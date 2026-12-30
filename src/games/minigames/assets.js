@@ -4,6 +4,9 @@ import { MINIGAME_ASSET_DIR, ISLAND_ASSET_DIR, V51_ASSET_DIR } from './data.js';
 
 const MG_NAMES = ['veh_fire', 'veh_tow', 'veh_excavator', 'veh_dump', 'veh_crane', 'baby_dino', 'fossil_skeleton', 'dino_house'];
 const V51_NAMES = ['lamp', 'playground', 'safety_fence', 'house_orange', 'house_blue', 'house_base', 'house_wall', 'house_roof'];
+// v6.4: 대표 미션 5개(A-1·A-2·A-4·D-2·D-5) 고퀄리티 연출용 무료 images CLI 배경 5장 + 구급차 스프라이트 (assets/v64 · 새 폴더)
+const V64_ASSET_DIR = './assets/v64/';
+const V64_NAMES = ['mg_bg_a1', 'mg_bg_a2', 'mg_bg_a4', 'mg_bg_d2', 'mg_bg_d5', 'v64_ambulance'];
 const ISLAND_NAMES = [
   'car_f34', 'car_r34', 'car_front', 'car_rear', 'car_side',
   'bldg_hospital', 'bldg_garage', 'bldg_fire', 'bldg_lab',
@@ -39,6 +42,9 @@ export function loadMinigameAssets() {
     }
     for (const n of V51_NAMES) {
       jobs.push(loadImage(V51_ASSET_DIR + n + '.webp').then((img) => { if (img) out['v51_' + n] = img; }));
+    }
+    for (const n of V64_NAMES) {
+      jobs.push(loadImage(V64_ASSET_DIR + n + '.webp').then((img) => { if (img) out[n] = img; }));
     }
     await Promise.all(jobs);
     cache = { images: out, count: Object.keys(out).length };

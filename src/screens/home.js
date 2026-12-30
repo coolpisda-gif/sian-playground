@@ -106,11 +106,11 @@ export async function mountHome(root, ctx) {
     playTick();
     ctx.navigate('#/racer');
   });
-  // v5.0.1: GAME 02 홈 카드는 최신 2.5D 공룡섬(+4대 미니게임 19미션)으로 바로 연결
-  // (구버전 v3 3D 공룡섬 #/adventure 는 부모님 메뉴의 보조 링크로만 남겨 둠)
+  // v6.4: GAME 02 홈 카드는 낮은 시점 2.5D 공룡섬(#/adventure-v6-island · 8방향 차량 · 동화풍 지도 · 19미션)으로 바로 연결
+  // (이전 2.5D #/adventure-v4-25d 경로와 구버전 v3 3D 공룡섬 #/adventure 는 롤백용으로 그대로 보존)
   root.querySelector('#card-car').addEventListener('click', () => {
     playTick();
-    ctx.navigate('#/adventure-v4-25d');
+    ctx.navigate('#/adventure-v6-island');
   });
 
   // 도감 완성 현황을 별 옆에 작게 보여 주기 (선택 정보)

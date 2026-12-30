@@ -1,6 +1,6 @@
 // 시안이의 꼬마 놀이터 — Service Worker (자동 생성: scripts/build_sw.py)
 // 완전 오프라인: 모든 HTML/CSS/JS/이미지/음성을 미리 캐시하고 캐시 우선으로 응답합니다.
-const VERSION = 'v54847ac3bb';
+const VERSION = 'v553ca406cd';
 const CACHE_NAME = 'sian-playground-' + VERSION;
 const PRECACHE = [
   "./",
@@ -320,12 +320,27 @@ const PRECACHE = [
   "./assets/v6/fossilrock.webp",
   "./assets/v6/logseat.webp",
   "./assets/v6/mossrock.webp",
+  "./assets/v64/mg_bg_a1.webp",
+  "./assets/v64/mg_bg_a2.webp",
+  "./assets/v64/mg_bg_a4.webp",
+  "./assets/v64/mg_bg_d2.webp",
+  "./assets/v64/mg_bg_d5.webp",
+  "./assets/v64/v64_ambulance.webp",
   "./assets/v6_bg/beach.webp",
   "./assets/v6_bg/cave.webp",
   "./assets/v6_bg/fossil.webp",
+  "./assets/v6_bg/island_map.webp",
   "./assets/v6_bg/jungle.webp",
   "./assets/v6_bg/meadow.webp",
   "./assets/v6_bg/waterfall.webp",
+  "./assets/v6_car/car_e.webp",
+  "./assets/v6_car/car_n.webp",
+  "./assets/v6_car/car_ne.webp",
+  "./assets/v6_car/car_nw.webp",
+  "./assets/v6_car/car_s.webp",
+  "./assets/v6_car/car_se.webp",
+  "./assets/v6_car/car_sw.webp",
+  "./assets/v6_car/car_w.webp",
   "./css/app.css",
   "./manifest.json",
   "./src/core/audio.js",

@@ -20,10 +20,10 @@ export const OT_VOICE_DIR = './assets/v53/voice/';
 // 완료 음성 문구 (명세 표 A-1~D-5 · assets/v53/voice/ot_<ID>.mp3 와 1:1)
 // ------------------------------------------------------------
 export const OT_SPECS = {
-  'A-1': { label: '구해줘', emoji: '🪝', voice: '아기 공룡을 구했어요!', dur: 2.9, sfx: 'vroom', draw: drawA1 },
-  'A-2': { label: '찾아줘', emoji: '🔍', voice: '아기 공룡을 찾았어요!', dur: 2.7, sfx: 'pop', draw: drawA2 },
+  'A-1': { label: '구해줘', emoji: '🪝', voice: '아기 공룡을 구했어요!', dur: 4.8, sfx: 'vroom', draw: drawA1 },
+  'A-2': { label: '찾아줘', emoji: '🔍', voice: '아기 공룡을 찾았어요!', dur: 4.6, sfx: 'pop', draw: drawA2 },
   'A-3': { label: '불꺼줘', emoji: '💦', voice: '불이 꺼졌어요!', dur: 2.7, sfx: 'splash', draw: drawA3 },
-  'A-4': { label: '치료해', emoji: '🩺', voice: '이제 건강해졌어요!', dur: 2.9, sfx: 'pop', draw: drawA4 },
+  'A-4': { label: '치료해', emoji: '🩺', voice: '이제 건강해졌어요!', dur: 4.8, sfx: 'pop', draw: drawA4 },
   'A-5': { label: '고쳐줘', emoji: '🔧', voice: '자동차가 고쳐졌어요!', dur: 2.9, sfx: 'vroom', draw: drawA5 },
   'B-1': { label: '놓아줘', emoji: '⛏️', voice: '기초 공사가 끝났어요!', dur: 2.9, sfx: 'thud', draw: drawB1 },
   'B-2': { label: '옮겨줘', emoji: '🪨', voice: '흙을 모두 옮겼어요!', dur: 3.5, sfx: 'vroom', draw: drawB2 },
@@ -36,10 +36,10 @@ export const OT_SPECS = {
   'C-3': { label: '키재자', emoji: '📏', voice: '우와, 키가 쑥 컸어요!', dur: 2.9, sfx: 'ding', draw: drawC3 },
   'C-4': { label: '날아봐', emoji: '🪽', voice: '별을 모두 모았어요!', dur: 3.3, sfx: 'whoosh', draw: drawC4 },
   'D-1': { label: '따라가', emoji: '👣', voice: '발자국을 찾았어요!', dur: 2.9, sfx: 'pop', draw: drawD1, encyclopedia: ['stego'] },
-  'D-2': { label: '발굴해', emoji: '⛏️', voice: '티라노 화석을 찾았어요!', dur: 2.9, sfx: 'ding', draw: drawD2, encyclopedia: ['trex'] },
+  'D-2': { label: '발굴해', emoji: '⛏️', voice: '티라노 화석을 찾았어요!', dur: 5.0, sfx: 'ding', draw: drawD2, encyclopedia: ['trex'] },
   'D-3': { label: '맞춰줘', emoji: '🧩', voice: '공룡 뼈를 맞췄어요!', dur: 2.9, sfx: 'ding', draw: drawD3, encyclopedia: ['trike'] },
   'D-4': { label: '밥줘', emoji: '🌿', voice: '공룡들이 배불러요!', dur: 3.3, sfx: 'pop', draw: drawD4 },
-  'D-5': { label: '살펴봐', emoji: '🔭', voice: '공룡을 자세히 봤어요!', dur: 3.1, sfx: 'pop', draw: drawD5, encyclopedia: ['para'] },
+  'D-5': { label: '살펴봐', emoji: '🔭', voice: '공룡을 자세히 봤어요!', dur: 5.0, sfx: 'pop', draw: drawD5, encyclopedia: ['para'] },
 };
 
 // ------------------------------------------------------------
@@ -229,10 +229,11 @@ export class OneTouchMission extends MissionBase {
   _beats(p0, p1) {
     const id = this.id;
     const once = (k, at, fn) => { if (p0 < at && p1 >= at) { try { fn(); } catch (_) { /* noop */ } } void k; };
-    if (id === 'A-1') { once(1, 0.30, () => sfx('ding')); once(2, 0.86, () => { this.heartBurst(960, 430, 10); sfx('happy'); }); }
-    if (id === 'A-2') { once(1, 0.52, () => sfx('ding')); once(2, 0.88, () => { this.heartBurst(320, 460, 10); sfx('happy'); }); }
+    // v6.4: 대표 미션 5개(A-1·A-2·A-4·D-2·D-5)는 다단계 자동 연출 타임라인에 맞춘 효과음
+    if (id === 'A-1') { once(1, 0.12, () => sfx('vroom')); once(2, 0.48, () => sfx('ding')); once(3, 0.60, () => sfx('splash')); once(4, 0.833, () => sfx('pop')); once(5, 0.875, () => { this.heartBurst(920, 450, 10); sfx('happy'); }); }
+    if (id === 'A-2') { for (let i = 0; i < 5; i++) once(i, 0.06 + i * 0.055, () => sfx('pop')); once(5, 0.56, () => sfx('whoosh')); once(6, 0.72, () => { sfx('ding'); this.sparkBurst(640, 480, 14, '#ffe066', 150); }); once(7, 0.90, () => { this.heartBurst(560, 470, 10); sfx('happy'); }); }
     if (id === 'A-3') { for (let i = 0; i < 4; i++) once(i, 0.12 + i * 0.2 + 0.12, () => { sfx('splash'); this.dustPuff(560 + i * 190, 470, 26, 0.5, 'rgba(210,225,235,'); }); }
-    if (id === 'A-4') { once(1, 0.62, () => sfx('ding')); once(2, 0.9, () => { this.heartBurst(880, 420, 10); sfx('happy'); }); }
+    if (id === 'A-4') { once(1, 0.14, () => sfx('vroom')); once(2, 0.48, () => sfx('ding')); once(3, 0.62, () => sfx('sparkle')); once(4, 0.71, () => sfx('sparkle')); once(5, 0.84, () => { this.heartBurst(360, 430, 10); sfx('happy'); }); }
     if (id === 'A-5') { once(1, 0.4, () => sfx('thud')); once(2, 0.82, () => { sfx('sparkle'); this.sparkBurst(790, 420, 14, '#ffe066', 150); }); }
     if (id === 'B-1') { for (let i = 0; i < 4; i++) once(i, 0.2 + i * 0.19, () => { sfx('thud'); this.sparkBurst(390 + i * 170, 520, 8, '#ffe066', 110); }); }
     if (id === 'B-2') { once(1, 0.30, () => sfx('whoosh')); once(2, 0.78, () => sfx('whoosh')); once(3, 0.9, () => sfx('ding')); }
@@ -244,10 +245,10 @@ export class OneTouchMission extends MissionBase {
     if (id === 'C-3') { once(1, 0.82, () => { sfx('sparkle'); this.sparkBurst(640, 250, 16, '#ffe066', 160); }); }
     if (id === 'C-4') { for (let i = 0; i < 5; i++) once(i, 0.14 + i * 0.13, () => { sfx('sparkle'); this.sparkBurst(300 + i * 150, 300 - Math.sin((i / 4) * Math.PI) * 120, 10, '#ffe066', 120); }); }
     if (id === 'D-1') { [0.14, 0.26, 0.38, 0.5].forEach((at, i) => once(i, at, () => sfx('pop'))); once(5, 0.86, () => sfx('happy')); }
-    if (id === 'D-2') { once(1, 0.5, () => sfx('whoosh')); once(2, 0.84, () => { sfx('sparkle'); this.sparkBurst(640, 330, 16, '#ffe066', 160); }); }
+    if (id === 'D-2') { for (let i = 0; i < 6; i++) once(i, 0.12 + i * 0.115, () => { sfx('whoosh'); this.dustPuff(618 + Math.sin(i * 2.1) * 110, 540, 6, '#d9b07c'); }); once(6, 0.82, () => { sfx('ding'); this.sparkBurst(618, 490, 18, '#ffe066', 180); }); once(7, 0.92, () => sfx('sparkle')); }
     if (id === 'D-3') { once(1, 0.55, () => sfx('thud')); once(2, 0.86, () => { sfx('happy'); this.heartBurst(640, 380, 12); }); }
     if (id === 'D-4') { for (let i = 0; i < 7; i++) once(i, 0.1 + i * 0.115, () => sfx('pop')); }
-    if (id === 'D-5') { once(1, 0.86, () => { sfx('happy'); this.heartBurst(650, 420, 10); }); }
+    if (id === 'D-5') { once(1, 0.22, () => sfx('pop')); once(2, 0.46, () => sfx('pop')); once(3, 0.70, () => sfx('pop')); once(4, 0.86, () => { sfx('happy'); this.heartBurst(760, 320, 10); }); once(5, 0.95, () => { sfx('sparkle'); this.sparkBurst(640, 360, 14, '#ffe066', 150); }); }
   }
 
   _finish() {
@@ -308,78 +309,396 @@ export class OneTouchMission extends MissionBase {
 // ============================================================
 // A. 공룡 구조대 (5)
 // ============================================================
-function drawA1(m, ctx, p, t) {
-  skyScene(ctx, 430, '#8fd0ff', '#c8e9ff', '#ffeecd', '#a4e483', '#76c95f');
-  sun(ctx, 1100, 110, 52);
-  hill(ctx, 1080, 560, 300, 150, '#a8e88a', '#7fd06a');
-  // 안전 구역 깃발
-  ctx.save(); ctx.strokeStyle = '#8a5a2e'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(1130, 470); ctx.lineTo(1130, 350); ctx.stroke();
-  ctx.fillStyle = '#ff7b6b'; ctx.beginPath(); ctx.moveTo(1130, 352); ctx.lineTo(1200, 372); ctx.lineTo(1130, 396); ctx.closePath(); ctx.fill(); ctx.restore();
-  // 진흙 늪
-  ctx.save(); ctx.fillStyle = '#6f4c2a'; ctx.beginPath(); ctx.ellipse(430, 600, 210, 74, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = '#8a6238'; ctx.beginPath(); ctx.ellipse(430, 590, 170, 52, 0, 0, TAU); ctx.fill(); ctx.restore();
-
-  const arrive = easeOut(seg(p, 0, 0.3));
-  const hookOn = seg(p, 0.3, 0.45);
-  const pull = easeInOut(seg(p, 0.45, 0.85));
-  const meet = seg(p, 0.85, 1);
-  // 부모 트리케라톱스 (오른쪽)
-  const trikeY = 560 + Math.sin(t * 2 + 1) * 3;
-  m.drawImgBottom(ctx, 'isl_glb_trike_0', 1020, trikeY, 260, { flip: true, scaleY: 1 + (meet > 0.2 ? Math.abs(Math.sin(t * 8)) * 0.05 : 0) });
-  // 아기 공룡 (진흙 속 → 끌려 나와 → 만남)
-  const babyX = lerp(430, 940, pull);
-  const babyY = lerp(560, 548, pull) - Math.sin(pull * Math.PI) * 26;
-  if (arrive < 1) dustPuff(ctx, 250 - arrive * 60, 600, 34, 0.4);
-  m.drawImgBottom(ctx, 'mg_baby_dino', babyX, babyY, 150, { scaleY: 1 + Math.sin(t * 4) * 0.03 });
-  // 견인차 + 고리 로프
-  const truckX = lerp(200, 340, arrive) + pull * 560;
-  const truckBob = Math.sin(t * 10) * (arrive < 1 || (p > 0.45 && p < 0.85) ? 2 : 0);
-  if (hookOn > 0 && pull < 1) {
-    ctx.save(); ctx.strokeStyle = '#8a8f99'; ctx.lineWidth = 7; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(truckX + 90, 520 + truckBob); ctx.quadraticCurveTo((truckX + 90 + babyX) / 2, 545 + Math.sin(t * 6) * 6, babyX - 10, babyY - 78); ctx.stroke();
-    ctx.restore();
-    ringFx(ctx, babyX - 10, babyY - 78, 16, '#ffd23c', 5);
+// ============================================================
+// v6.4 — 대표 미션 5개(A-1·A-2·A-4·D-2·D-5) 고퀄리티 자동 연출 도우미
+//   · 무료 images CLI 동화풍 배경(assets/v64/mg_bg_*.webp) + 기존 2.5D 스프라이트
+//   · 큰 그림 + 2~4글자 버튼 1개(허브 담당) · 화면 글자 없음 · 1탭 → 이동→행동→변화→완료 자동 진행
+// ============================================================
+function missionBg(m, ctx, key) {
+  const img = m.image(key);
+  if (img && img.naturalWidth) {
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const s = Math.max(DW / iw, DH / ih);
+    const dw = iw * s, dh = ih * s;
+    ctx.drawImage(img, (DW - dw) / 2, (DH - dh) / 2, dw, dh);
+    // 캐릭터·효과가 또렷하도록 아주 옅은 가장자리 비네트
+    const vg = ctx.createRadialGradient(DW / 2, DH * 0.5, DH * 0.34, DW / 2, DH * 0.5, DH * 1.0);
+    vg.addColorStop(0, 'rgba(255,249,230,0)');
+    vg.addColorStop(0.75, 'rgba(60,44,24,0.05)');
+    vg.addColorStop(1, 'rgba(40,30,16,0.20)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, DW, DH);
+    return true;
   }
-  m.drawVehicleAt(ctx, truckX, 600 + truckBob, 150);
-  // 만남 하트
-  if (meet > 0) {
-    for (let i = 0; i < 5; i++) bow(ctx, 980 + Math.sin(i * 1.7 + t * 2) * 60, 420 - meet * 80 - i * 20, 26 + (i % 3) * 6, i % 2 ? '#ff8fb4' : '#ffb3d1');
-  }
-  if (p >= 1) { sparkle(ctx, 430, 560, 22, '#ffe066', t); }
+  return false;
 }
+
+// 카메라(줌·팬) — 배경(cover 1280×800)이 비지 않도록 초점을 범위 안으로 제한
+function camClamp(zoom, fx, fy) {
+  const hw = DW / (2 * zoom), hh = DH / (2 * zoom);
+  return { zoom, fx: clamp(fx, hw - 71, DW + 71 - hw), fy: clamp(fy, hh, DH - hh) };
+}
+function applyCam(ctx, cam) {
+  ctx.translate(DW / 2, DH / 2);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-cam.fx, -cam.fy);
+}
+function camPath(wps, p) {
+  if (p <= wps[0].at) return { zoom: wps[0].z, fx: wps[0].fx, fy: wps[0].fy };
+  for (let i = 1; i < wps.length; i++) {
+    if (p <= wps[i].at) {
+      const a = wps[i - 1], b = wps[i];
+      const k = easeInOut((p - a.at) / Math.max(1e-6, b.at - a.at));
+      return { zoom: lerp(a.z, b.z, k), fx: lerp(a.fx, b.fx, k), fy: lerp(a.fy, b.fy, k) };
+    }
+  }
+  const l = wps[wps.length - 1];
+  return { zoom: l.z, fx: l.fx, fy: l.fy };
+}
+
+function softGlow(ctx, x, y, r, rgb = '255,240,170', a = 0.45) {
+  const g = ctx.createRadialGradient(x, y, r * 0.08, x, y, r);
+  g.addColorStop(0, 'rgba(' + rgb + ',' + a + ')');
+  g.addColorStop(0.55, 'rgba(' + rgb + ',' + (a * 0.35) + ')');
+  g.addColorStop(1, 'rgba(' + rgb + ',0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+}
+function shadowBlob(ctx, x, y, rx, ry, a = 0.24) {
+  ctx.save(); ctx.fillStyle = 'rgba(30,26,16,' + a + ')';
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill(); ctx.restore();
+}
+function bubbleMark(ctx, x, y, ch = '!', s = 1, col = '#ff8a3c') {
+  if (s <= 0.02) return;
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.shadowColor = 'rgba(60,40,10,0.28)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+  ctx.fillStyle = '#fffdf4'; ctx.strokeStyle = col; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, 0, 26, 0, TAU); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.beginPath(); ctx.moveTo(-9, 22); ctx.lineTo(0, 38); ctx.lineTo(10, 22); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = col; ctx.font = '900 34px "Jua", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ch, 0, 2);
+  ctx.restore();
+}
+function star4(ctx, x, y, r, col = '#ffe066', rot = 0) {
+  if (r <= 0.3) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU, rr = i % 2 ? r * 0.36 : r; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fillStyle = col; ctx.fill(); ctx.restore();
+}
+function bandAid(ctx, x, y, w, rot = 0, alpha = 1) {
+  if (alpha <= 0.02) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = alpha;
+  const h = w * 0.42;
+  ctx.fillStyle = '#f6d7a8'; ctx.strokeStyle = '#c99a5c'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w / 2, -h / 2, w, h, h / 2) : ctx.rect(-w / 2, -h / 2, w, h); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff3dc'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-w * 0.17, -h * 0.34, w * 0.34, h * 0.68, 4) : ctx.rect(-w * 0.17, -h * 0.34, w * 0.34, h * 0.68); ctx.fill();
+  ctx.fillStyle = '#c99a5c';
+  for (const d of [[-0.30, -0.12], [-0.30, 0.12], [0.30, -0.12], [0.30, 0.12]]) { ctx.beginPath(); ctx.arc(d[0] * w, d[1] * h, Math.max(1.5, w * 0.026), 0, TAU); ctx.fill(); }
+  ctx.restore();
+}
+function doctorCap(ctx, x, y, s, rot = 0) {
+  if (s <= 0.02) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s);
+  ctx.shadowColor = 'rgba(40,30,10,0.25)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#c7d7e6'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-44, 6); ctx.quadraticCurveTo(-50, -34, 0, -36); ctx.quadraticCurveTo(50, -34, 44, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = '#eaf3fb'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-46, 2, 92, 16, 8) : ctx.rect(-46, 2, 92, 16); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ff5a5a';
+  ctx.fillRect(-7, -26, 14, 30); ctx.fillRect(-15, -18, 30, 14);
+  ctx.restore();
+}
+function paintBrush(ctx, x, y, s, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s / 100, s / 100);
+  ctx.shadowColor = 'rgba(40,30,10,0.28)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 5;
+  ctx.fillStyle = '#c98a48'; ctx.strokeStyle = '#8a5a26'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-56, -10, 66, 20, 10) : ctx.rect(-56, -10, 66, 20); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#cfd8e2'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(8, -12, 18, 24, 4) : ctx.rect(8, -12, 18, 24); ctx.fill(); ctx.stroke();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = '#f0d49a'; ctx.beginPath(); ctx.moveTo(26, -14); ctx.quadraticCurveTo(58, -22, 72, 0); ctx.quadraticCurveTo(58, 22, 26, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(160,110,50,0.5)'; ctx.lineWidth = 2;
+  for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(30, i * 7); ctx.lineTo(64, i * 10); ctx.stroke(); }
+  ctx.restore();
+}
+function sparkTrail(ctx, cx, cy, r, t, n, col = '#fff2a8', size = 12, speed = 2.2) {
+  for (let i = 0; i < n; i++) {
+    const a = t * speed + (i / n) * TAU;
+    const rr = r * (0.82 + 0.18 * Math.sin(t * 3 + i * 1.7));
+    star4(ctx, cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.72, size * (0.7 + 0.3 * Math.sin(t * 5 + i)), col, a);
+  }
+}
+function heartsFloat(ctx, cx, cy, t, n = 5, spread = 60, rise = 100, s = 28) {
+  for (let i = 0; i < n; i++) {
+    const u = (t * 0.55 + i * 0.2) % 1;
+    const x = cx + Math.sin(i * 1.9 + t * 1.6) * spread;
+    const y = cy - u * rise - i * 8;
+    ctx.save(); ctx.globalAlpha = Math.sin(u * Math.PI) * 0.95;
+    heartShape(ctx, x, y, s * (0.55 + 0.55 * u), i % 2 ? '#ff8fb4' : '#ffb3d1');
+    ctx.restore();
+  }
+}
+function butterfly(ctx, x, y, t, col = '#ffd05a') {
+  const flap = Math.abs(Math.sin(t * 10));
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = col; ctx.globalAlpha = 0.95;
+  ctx.beginPath(); ctx.ellipse(-7 * flap - 2, -4, 8 * flap + 2, 10, -0.5, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(7 * flap + 2, -4, 8 * flap + 2, 10, 0.5, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#6a4a1c'; ctx.beginPath(); ctx.ellipse(0, 0, 2.4, 7, 0, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+function drawSpriteSkew(m, ctx, key, cx, bottomY, h, o = {}) {
+  const img = m.image(key);
+  if (!img || !img.naturalWidth) return;
+  const w = h * (img.naturalWidth / img.naturalHeight);
+  ctx.save();
+  ctx.translate(cx, bottomY - (o.extraY || 0));
+  if (o.rot) ctx.rotate(o.rot);
+  if (o.skewX) ctx.transform(1, 0, o.skewX, 1, 0, 0);
+  ctx.scale((o.flip ? -1 : 1) * (o.scaleX || 1), o.scaleY || 1);
+  if (o.alpha != null) ctx.globalAlpha = o.alpha;
+  ctx.drawImage(img, -w / 2, -h, w, h);
+  ctx.restore();
+}
+// 풀숲(덤불) — split 0..1 이면 가운데가 갈라져 좌우로 비켜남
+function drawBushSplit(m, ctx, x, y, h, split, t, wig) {
+  const img = m.image('isl_bush');
+  if (!img || !img.naturalWidth) return;
+  if (split <= 0.001) {
+    shadowBlob(ctx, x, y + 2, h * 0.42, h * 0.12, 0.22);
+    m.drawImgBottom(ctx, 'isl_bush', x + Math.sin(t * 11) * 3 * wig, y, h,
+      { scaleX: 1 + Math.sin(t * 9) * 0.02 * wig, rot: Math.sin(t * 7) * 0.016 * wig });
+    return;
+  }
+  const off = split * 84;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, x - 2, DH); ctx.clip();
+  shadowBlob(ctx, x - off + 2, y + 2, h * 0.40, h * 0.12, 0.20);
+  m.drawImgBottom(ctx, 'isl_bush', x - off, y + split * 6, h, { rot: -split * 0.16 });
+  ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(x + 2, 0, DW - x, DH); ctx.clip();
+  shadowBlob(ctx, x + off + 2, y + 2, h * 0.40, h * 0.12, 0.20);
+  m.drawImgBottom(ctx, 'isl_bush', x + off, y + split * 6, h, { rot: split * 0.16 });
+  ctx.restore();
+}
+
+function drawA1(m, ctx, p, t) {
+  if (!missionBg(m, ctx, 'mg_bg_a1')) skyScene(ctx, 430, '#8fd0ff', '#c8e9ff', '#ffeecd', '#a4e483', '#76c95f');
+  // 타임라인: ① 구조차 접근 → ② 고리 걸기 → ③ 끌어내기 → ④ 보호자 공룡과 반가운 재회
+  const drive = easeInOut(seg(p, 0.12, 0.46));
+  const hookT = easeOut(seg(p, 0.46, 0.60));
+  const pull = easeInOut(seg(p, 0.60, 0.83));
+  const meet = easeOut(seg(p, 0.86, 1.0));
+  const calm = 1 - seg(p, 0.58, 0.66);
+  const pond = { x: 356, y: 560 };
+  const bank = { x: 655, y: 604 };
+  const parent = { x: 1015, y: 602, h: 320 };
+
+  // 아침 햇살 + 나비 두 마리
+  softGlow(ctx, 1010, 60, 340, '255,244,190', 0.38);
+  butterfly(ctx, 250 + Math.sin(t * 0.8) * 40, 250 + Math.cos(t * 1.1) * 22, t, '#ffd05a');
+  butterfly(ctx, 1080 + Math.sin(t * 0.7 + 1) * 34, 300 + Math.sin(t * 1.3 + 2) * 18, t + 1.2, '#ff9ec4');
+
+  // 아기 공룡 위치/자세 계산
+  let babyX, babyY, babyH = 150, babyRot = 0;
+  const inWater = pull <= 0;
+  if (inWater) {
+    babyX = pond.x - 6; babyY = pond.y + 48; babyH = 136 + Math.sin(t * 3) * 3;
+    babyRot = Math.sin(t * 16) * 0.018 * calm;
+  } else if (meet <= 0) {
+    babyX = lerp(pond.x - 6, bank.x, pull);
+    babyY = lerp(pond.y + 48, bank.y, pull) - Math.sin(pull * Math.PI) * 36;
+    babyRot = Math.sin(pull * Math.PI) * 0.16;
+  } else {
+    const run = easeInOut(meet);
+    babyX = lerp(bank.x, parent.x - 150, run);
+    babyY = bank.y - Math.abs(Math.sin(run * Math.PI * 3)) * 24 * (1 - run * 0.4);
+    babyH = 150 + Math.sin(t * 9) * 2;
+    babyRot = Math.sin(run * Math.PI * 3) * 0.06;
+  }
+
+  // 구조차 (현재 선택 차량 · 견인차) — 오른쪽 가장자리에서 웅덩이 앞으로
+  const truckX = lerp(1430, 790, drive);
+  const truckY = 606;
+  const truckMoving = drive > 0 && drive < 1;
+  const truckBob = truckMoving ? Math.sin(t * 16) * 2.5 : Math.sin(t * 2.4) * 1.2;
+
+  // 그림자 (캐릭터보다 먼저)
+  shadowBlob(ctx, parent.x, parent.y + 4, 124, 24, 0.22);
+  if (!inWater) shadowBlob(ctx, babyX, babyY + 2, 62, 13, 0.20);
+
+  // 보호자 트리케라 — 아기를 애타게 기다리다 재회하면 신나게 폴짝
+  drawSpriteSkew(m, ctx, 'isl_glb_trike_0', parent.x, parent.y, parent.h, {
+    skewX: Math.sin(t * 1.1) * 0.03 * (1 - meet) + Math.sin(t * 8) * 0.02 * meet,
+    extraY: meet * Math.abs(Math.sin(t * 8)) * 10,
+    scaleY: 1 + Math.sin(t * 2.1) * 0.02 + meet * Math.abs(Math.sin(t * 8)) * 0.03,
+  });
+
+  // 웅덩이 잔물결
+  for (let i = 0; i < 2; i++) {
+    const k = ((t * 0.55 + i * 0.5) % 1);
+    ctx.save(); ctx.globalAlpha = (1 - k) * 0.5; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(pond.x, pond.y + 30, 70 + k * 130, 15 + k * 28, 0, 0, TAU); ctx.stroke(); ctx.restore();
+  }
+
+  // 아기 공룡
+  m.drawImgBottom(ctx, 'mg_baby_dino', babyX, babyY, babyH, { rot: babyRot, scaleY: 1 + Math.sin(t * 4.2) * 0.02 });
+
+  // 물에 빠져 있을 때: 물 표면으로 아랫부분을 덮어 '빠져 있는' 모습 + '!' 말풍선 + 물보라
+  if (inWater) {
+    ctx.save();
+    const wg = ctx.createLinearGradient(0, babyY - 28, 0, babyY + 12);
+    wg.addColorStop(0, 'rgba(150,214,236,0.55)'); wg.addColorStop(1, 'rgba(80,160,208,0.82)');
+    ctx.fillStyle = wg; ctx.beginPath(); ctx.ellipse(pond.x, babyY - 8, 132, 24, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(pond.x, babyY - 8, 132, 24, 0, 0.12, Math.PI - 0.12); ctx.stroke();
+    ctx.restore();
+    const bscale = m.phase === 'ready' ? 1 : easeBack(seg(p, 0.01, 0.10));
+    bubbleMark(ctx, babyX + 56, babyY - babyH - 18 + Math.sin(t * 5) * 5, '!', 0.95 * bscale, '#ff8a3c');
+    if (calm > 0.2) { ctx.save(); ctx.globalAlpha = 0.85 * Math.max(0, Math.sin(t * 6)); droplets(ctx, pond.x - 44, babyY - 8, 5, 46, t, '#bfe8ff'); ctx.restore(); }
+  }
+
+  // 고리 로프 (구조차 앞 → 아기)
+  if (hookT > 0 && pull < 1) {
+    const hx = babyX - 8, hy = babyY - babyH * 0.58;
+    const vx = truckX - 78, vy = truckY - 74 + truckBob;
+    const ex = lerp(vx, hx, hookT), ey = lerp(vy, hy, hookT) - Math.sin(hookT * Math.PI) * 48;
+    ctx.save();
+    ctx.strokeStyle = '#6c7682'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(vx, vy); ctx.quadraticCurveTo((vx + ex) / 2, (vy + ey) / 2 + 24 + Math.sin(t * 10) * 3, ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#e6edf5'; ctx.lineWidth = 2.5; ctx.setLineDash([9, 9]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+    ringFx(ctx, ex, ey, 15, '#ffd23c', 5);
+    ringFx(ctx, ex, ey, 9 + Math.sin(t * 12) * 2, '#fff3b0', 3);
+  }
+  // 물 밖으로 나오는 순간 물보라
+  if (p > 0.58 && p < 0.86) {
+    const sp = seg(p, 0.60, 0.76);
+    if (sp > 0 && sp < 1) {
+      ctx.save(); ctx.globalAlpha = 1 - sp;
+      droplets(ctx, pond.x - 10, pond.y + 18, 10, 100 + sp * 60, t);
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.ellipse(pond.x, pond.y + 26, 70 + sp * 110, 16 + sp * 26, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 구조차 + 흙먼지 + 속도선
+  if (truckMoving) for (let i = 0; i < 3; i++) dustPuff(ctx, truckX + 66 + i * 26, truckY + 4, 24 - i * 5, 0.35 * (1 - drive * 0.4));
+  m.drawVehicleAt(ctx, truckX, truckY + truckBob, 150, { flip: true, bob: false, rot: truckMoving ? Math.sin(t * 18) * 0.012 : 0 });
+  if (truckMoving) {
+    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    for (let k = 0; k < 3; k++) { const yy = truckY - 108 + k * 26; ctx.beginPath(); ctx.moveTo(truckX + 100 + k * 14, yy); ctx.lineTo(truckX + 48 + k * 8, yy); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  // 재회: 빛무리 · 하트 · 반짝임
+  if (meet > 0) {
+    softGlow(ctx, (parent.x + babyX) / 2, 470, 215, '255,236,170', 0.5 * meet);
+    heartsFloat(ctx, parent.x - 80, parent.y - 210, t, 6, 58, 110 * meet + 40, 30);
+    for (let i = 0; i < 4; i++) sparkle(ctx, parent.x - 170 + i * 56 + Math.sin(t * 3 + i) * 12, 430 - (i % 2) * 44 - meet * 20, 16 + 6 * Math.sin(t * 7 + i), '#fff2a8', t + i);
+    if (meet > 0.5) ringFx(ctx, (parent.x + babyX) / 2, 500, 40 + (meet - 0.5) * 240, 'rgba(255,246,190,0.55)', 5);
+  }
+  // 상시 반짝임 (풀꽃 위)
+  for (let i = 0; i < 5; i++) {
+    ctx.save(); ctx.globalAlpha = 0.35 + 0.3 * Math.sin(t * 2.2 + i);
+    star4(ctx, 110 + i * 265 + Math.sin(t * 0.9 + i) * 14, 420 + (i % 2) * 70, 7 + 2 * Math.sin(t * 4 + i), '#fff7c2', t * 0.5 + i);
+    ctx.restore();
+  }
+}
+
 
 function drawA2(m, ctx, p, t) {
-  skyScene(ctx, 380, '#8fd0ff', '#d4f0ff', '#fff2d8', '#7fc36a', '#4f9f4a');
-  // 숲 배경 나무
-  m.drawImgBottom(ctx, 'isl_tree_green', 110, 470, 300, {}); m.drawImgBottom(ctx, 'isl_tree_sakura', 1170, 470, 300, {});
-  m.drawImgBottom(ctx, 'isl_tree_green', 250, 400, 230, {});
-  const bushes = [[360, 560], [720, 560], [1040, 560]];
-  const lookAt = [0.06, 0.24, 0.42]; // 풀숲 3곳 차례로 반짝
-  // 부모 트리케라 (왼쪽)
-  m.drawImgBottom(ctx, 'isl_glb_trike_0', 230, 600, 250, {});
-  // 풀숲 3곳
-  const found = 0.5;  // 가운데 풀숲에서 발견
-  const walk = easeInOut(seg(p, found + 0.08, 0.92));
-  const babyX = lerp(720, 350, walk);
-  const babyY = 580 - Math.sin(walk * Math.PI) * 24;
-  for (let i = 0; i < 3; i++) {
-    const glow = seg(p, lookAt[i], lookAt[i] + 0.14) * (1 - seg(p, lookAt[i] + 0.28, lookAt[i] + 0.4) * 0.5);
-    if (i === 1 && p > found) {
-      // 두 번째 풀숲은 아기가 나오며 비켜섬
-      const out = easeOut(seg(p, found, found + 0.2));
-      m.drawImgBottom(ctx, 'isl_bush', bushes[i][0] + out * 70, bushes[i][1] + out * 14, 190 - out * 40, { alpha: 1 - out * 0.25 });
-    } else {
-      m.drawImgBottom(ctx, 'isl_bush', bushes[i][0], bushes[i][1], 190 + Math.sin(t * 2 + i) * 3, {});
+  // 카메라: 발자국을 따라 부드럽게 다가갔다가(0.06~0.56) 발견 순간 살짝 당기고, 끝나면 전체 보기로 복귀
+  const zIn = easeInOut(seg(p, 0.06, 0.56));
+  const zPop = easeOut(seg(p, 0.56, 0.70));
+  const zOut = easeInOut(seg(p, 0.76, 1.0));
+  const cam = camClamp(1 + 0.09 * zIn + 0.07 * zPop - 0.16 * zOut, 640, 430 + 46 * zIn + 16 * zPop - 62 * zOut);
+
+  const split = easeInOut(seg(p, 0.56, 0.72));       // 풀숲이 갈라짐
+  const emerge = easeBack(seg(p, 0.56, 0.74));       // 아기 등장
+  const hopOut = easeOut(seg(p, 0.58, 0.80));        // 폴짝 뛰어나옴
+  const meet = easeInOut(seg(p, 0.80, 1.0));         // 보호자에게 달려감
+  const findK = seg(p, 0.56, 0.76);
+  const wig = 1 - seg(p, 0.56, 0.62);
+  const bushY = 598, bushH = 200;
+
+  ctx.save();
+  applyCam(ctx, cam);
+  if (!missionBg(m, ctx, 'mg_bg_a2')) skyScene(ctx, 380, '#8fd0ff', '#d4f0ff', '#fff2d8', '#7fc36a', '#4f9f4a');
+  softGlow(ctx, 700, 120, 320, '255,248,200', 0.34);
+  butterfly(ctx, 320 + Math.sin(t * 0.9) * 36, 300 + Math.sin(t * 1.2) * 20, t, '#ffe08a');
+
+  // 발자국 단서 — 준비 단계부터 보이고, 찾은 뒤에는 서서히 옅어짐 (가운데 풀숲 뒤로 이어짐)
+  const prints = [[560, 600, -0.35], [590, 566, -0.48], [614, 538, -0.32], [630, 512, -0.46], [642, 492, -0.28]];
+  for (let i = 0; i < prints.length; i++) {
+    const glow = (0.72 + 0.28 * Math.sin(t * 5 - i * 0.8)) * (1 - findK * 0.6);
+    footprint(ctx, prints[i][0], prints[i][1], prints[i][2], 50, glow);
+  }
+
+  // 보호자 트리케라 — 왼쪽에서 아기를 찾아 달려옴
+  const parK = easeOut(seg(p, 0.78, 0.95));
+  if (parK > 0) {
+    const parX = lerp(-150, 262, parK);
+    shadowBlob(ctx, parX, 592, 112, 22, 0.22);
+    drawSpriteSkew(m, ctx, 'isl_glb_trike_0', parX, 588, 300, {
+      skewX: Math.sin(t * 9) * 0.025 * (1 - parK) + Math.sin(t * 2.2) * 0.02,
+      extraY: Math.abs(Math.sin(t * 7)) * 8 * (1 - parK * 0.5),
+    });
+  }
+
+  // 양옆 풀숲
+  drawBushSplit(m, ctx, 398, 578, 158, 0, t, 0.5);
+  drawBushSplit(m, ctx, 1005, 572, 148, 0, t + 0.7, 0.5);
+
+  // 가운데 풀숲 뒤에 숨은 아기 — 발견 전에는 꼭대기 볏만 살짝 보임
+  let bx, by, bh, brot;
+  if (split <= 0.001) {
+    bx = 640 + Math.sin(t * 11) * 2.5 * wig;
+    by = 596 - Math.abs(Math.sin(t * 6)) * 5 * wig;
+    bh = 210;   // 풀숲 꼭대기 위로 아기 볏이 살짝 보임
+    brot = Math.sin(t * 8) * 0.015 * wig;
+    // 아기(뒤) → 가운데 풀숲(앞)
+    m.drawImgBottom(ctx, 'mg_baby_dino', bx, by, bh, { rot: brot });
+    drawBushSplit(m, ctx, 640, bushY, bushH, 0, t, wig);
+    // 풀숲이 흔들리며 나는 잎사귀 몇 장
+    for (let i = 0; i < 3; i++) {
+      const u = ((t * 0.9 + i * 0.33) % 1);
+      ctx.save(); ctx.globalAlpha = (1 - u) * 0.8 * wig;
+      ctx.translate(600 + i * 36 + Math.sin(t * 5 + i) * 14, 440 - u * 60);
+      ctx.rotate(t * 3 + i); ctx.fillStyle = i % 2 ? '#8fd86c' : '#6fc35a';
+      ctx.beginPath(); ctx.ellipse(0, 0, 11, 5, 0, 0, TAU); ctx.fill(); ctx.restore();
     }
-    if (glow > 0.02) {
-      for (let k = 0; k < 3; k++) sparkle(ctx, bushes[i][0] + Math.sin(t * 4 + k * 2) * 70, bushes[i][1] - 130 - k * 26, (12 + 8 * glow) * (0.8 + 0.2 * Math.sin(t * 7 + k)), '#ffe066', t + k);
+  } else {
+    drawBushSplit(m, ctx, 640, bushY, bushH, split, t, 0);
+    // 갈라질 때 튀어나가는 잎사귀
+    for (let i = 0; i < 8; i++) {
+      const a = -Math.PI / 2 + (i - 3.5) * 0.36;
+      const d = split * (70 + (i % 3) * 34);
+      ctx.save(); ctx.globalAlpha = (1 - split) * 0.9 + 0.1;
+      ctx.translate(640 + Math.cos(a) * d, 470 + Math.sin(a) * d + split * split * 80);
+      ctx.rotate(a + split * 5 + i);
+      ctx.fillStyle = i % 2 ? '#8fd86c' : '#6fc35a';
+      ctx.beginPath(); ctx.ellipse(0, 0, 13, 6, 0, 0, TAU); ctx.fill(); ctx.restore();
+    }
+    bx = lerp(640, 492, meet);
+    by = 600 - hopOut * 34 - Math.abs(Math.sin(meet * Math.PI * 2.5)) * 22 * (1 - meet * 0.3);
+    bh = 210 * clamp(0.72 + 0.34 * emerge, 0, 1.06);
+    brot = Math.sin(hopOut * Math.PI) * 0.05 + Math.sin(t * 8) * 0.02 * findK;
+    shadowBlob(ctx, bx, by + 2, 56, 12, 0.2 * clamp(findK * 1.4, 0, 1));
+    m.drawImgBottom(ctx, 'mg_baby_dino', bx, by, bh, { rot: brot, scaleY: 1 + Math.sin(t * 9) * 0.03 * findK });
+    if (findK > 0) {
+      softGlow(ctx, bx, by - 90, 170, '255,244,190', 0.45 * findK);
+      sparkTrail(ctx, bx, by - 90, 118, t, 6, '#fff2a8', 13, 2.6);
     }
   }
-  if (p > found) m.drawImgBottom(ctx, 'mg_baby_dino', babyX, babyY + 20, 150, { flip: walk > 0.5, scaleY: 1 + Math.sin(t * 5) * 0.03 });
-  // 탐험차 (구경)
-  m.drawVehicleAt(ctx, 540, 640, 130, { bob: false });
-  if (walk >= 0.6) for (let i = 0; i < 4; i++) bow(ctx, 290 + Math.sin(t * 2 + i) * 40, 470 - (walk - 0.6) * 160 - i * 22, 24 + (i % 2) * 8);
+  // 재회 하트
+  if (meet > 0.25) {
+    const a = (meet - 0.25) / 0.75;
+    heartsFloat(ctx, (bx + 262) / 2 + 40, 410, t, 5, 46, 90 * a + 30, 26);
+    for (let i = 0; i < 3; i++) sparkle(ctx, 360 + i * 60, 380 - i * 26, 15 + 5 * Math.sin(t * 7 + i), '#fff2a8', t + i);
+  }
+  ctx.restore();
 }
+
 
 function drawA3(m, ctx, p, t) {
   skyScene(ctx, 420, '#9fd6ff', '#d8efff', '#fff0d0', '#95d878', '#66b657');
@@ -428,35 +747,89 @@ function drawA3(m, ctx, p, t) {
 }
 
 function drawA4(m, ctx, p, t) {
-  skyScene(ctx, 430, '#a8dcff', '#dff2ff', '#fff2da', '#a7e189', '#7ccb68');
-  // 길
-  ctx.save(); ctx.fillStyle = '#d9b07c'; ctx.beginPath(); ctx.ellipse(640, 610, 640, 110, 0, 0, TAU); ctx.fill(); ctx.restore();
-  // 병원
-  m.drawImgBottom(ctx, 'isl_bldg_hospital', 960, 540, 360, {});
-  // 아픈 트리케라 픽업
-  const approach = easeOut(seg(p, 0, 0.24));
-  const board = seg(p, 0.24, 0.36);
-  const drive = easeInOut(seg(p, 0.36, 0.58));
-  const treat = seg(p, 0.58, 0.8);
-  const home = easeOut(seg(p, 0.8, 1));
-  const vx = lerp(170, 340, approach) + drive * 430;
-  if (board < 1 && p < 0.36) {
-    m.drawImgBottom(ctx, 'isl_glb_trike_0', 300, 590, 230, { alpha: 1 - board * 0.9, scaleY: 1 + Math.sin(t * 3) * 0.02 });
-    ctx.save(); ctx.font = '48px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🤒', 300, 330); ctx.restore();
+  if (!missionBg(m, ctx, 'mg_bg_a4')) skyScene(ctx, 430, '#a8dcff', '#dff2ff', '#fff2da', '#a7e189', '#7ccb68');
+  // 타임라인: ① 구급차 출동 → ② 의사 모자 → ③ 반짝반짝 치료 → ④ 건강! 점프·미소 (병원 공포 표현 없음)
+  const arrive = easeInOut(seg(p, 0.10, 0.44));
+  const capK = seg(p, 0.44, 0.60);
+  const capPop = easeBack(seg(p, 0.44, 0.60));
+  const heal = easeInOut(seg(p, 0.58, 0.82));
+  const jump = easeOut(seg(p, 0.82, 1.0));
+  const sick = 1 - heal;
+  const ambMoving = arrive > 0 && arrive < 1;
+  const ambX = lerp(1420, 505, arrive);
+  const ambY = 606;
+  const dY = 596, dH = 192;
+  const dX = 300;
+
+  softGlow(ctx, 980, 90, 300, '255,248,210', 0.32);
+  butterfly(ctx, 180 + Math.sin(t * 0.8) * 30, 300 + Math.cos(t) * 18, t, '#ffd05a');
+
+  // 아픈 아기 공룡 위치 (회복 후 병원 쪽으로 폴짝)
+  const hx = lerp(dX, 470, jump);
+  const hopY = Math.abs(Math.sin(jump * Math.PI * 2.5)) * 26 * (1 - jump * 0.25);
+  const bx = hx, by = dY - hopY;
+  const shiver = Math.sin(t * 20) * 1.6 * sick;
+  shadowBlob(ctx, bx, dY + 3, 66, 13, 0.22 - jump * 0.05);
+
+  // 구급차 (왼쪽을 향해 달려오는 아기 구급차) + 빨강/파랑 사이렌
+  if (arrive > 0) {
+    if (ambMoving) for (let i = 0; i < 3; i++) dustPuff(ctx, ambX + 92 + i * 26, ambY + 4, 24 - i * 5, 0.35 * (1 - arrive * 0.4));
+    shadowBlob(ctx, ambX, ambY + 3, 104, 18, 0.22);
+    m.drawImgBottom(ctx, 'v64_ambulance', ambX, ambY + (ambMoving ? Math.sin(t * 16) * 2.5 : 0), 178, { rot: ambMoving ? Math.sin(t * 18) * 0.01 : 0 });
+    const sirenOn = 0.35 + 0.65 * Math.pow(Math.abs(Math.sin(t * 9)), 2);
+    const redNow = Math.sin(t * 9) > 0;
+    softGlow(ctx, ambX - 26, ambY - 168, 60, redNow ? '255,90,90' : '90,160,255', 0.55 * sirenOn);
+    softGlow(ctx, ambX + 18, ambY - 172, 46, redNow ? '90,160,255' : '255,90,90', 0.45 * sirenOn);
   }
-  m.drawVehicleAt(ctx, vx, 620, 160);
-  if (treat > 0 && treat < 1) {
-    // 청진기·하트 박동
-    const cx = 860, cy = 380;
-    ringFx(ctx, cx, cy, 40 + 30 * Math.sin(t * 8) + treat * 80, 'rgba(255,120,160,0.8)', 6);
-    ctx.save(); ctx.font = '56px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🩺', cx, cy + 16); ctx.restore();
-    for (let k = 0; k < 3; k++) { ctx.save(); ctx.strokeStyle = '#ff7fa8'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(cx - 10, 380); ctx.lineTo(cx - 10, 380 - 14 - k * 4); ctx.lineTo(cx + 10, 380 - 14 - k * 4); ctx.lineTo(cx + 10, 380); ctx.stroke(); ctx.restore(); break; }
+
+  // 아기 공룡 (시무룩: 살짝 기울고 떨림 → 회복되면 반듯)
+  ctx.save();
+  ctx.translate(bx + shiver, by);
+  ctx.rotate(0.045 * sick + Math.sin(t * 2.2) * 0.01 * sick - jump * 0.02 * Math.sin(t * 10));
+  const squeeze = 1 - 0.035 * sick + 0.04 * Math.sin(t * 9) * jump;
+  m.drawImgBottom(ctx, 'mg_baby_dino', 0, 0, dH, { scaleX: 1 / squeeze, scaleY: squeeze });
+  ctx.restore();
+
+  // 반창고 + 별표(무섭지 않은 어지럼 별 3개) — 치료되며 사라짐
+  bandAid(ctx, bx + 28, by - dH * 0.50, 42, -0.42, clamp(sick * 1.3, 0, 1));
+  if (sick > 0.02) {
+    for (let i = 0; i < 3; i++) {
+      const a = t * 2.2 + i * (TAU / 3);
+      star4(ctx, bx + Math.cos(a) * 44, by - dH - 2 + Math.sin(a) * 10, 11 * sick, i % 2 ? '#ffb347' : '#ffd86b', a);
+    }
   }
-  if (home > 0) {
-    m.drawImgBottom(ctx, 'isl_glb_trike_0', lerp(790, 860, home), 610 - Math.abs(Math.sin(t * 8)) * 14 * (1 - home), 240, { flip: true, scaleY: 1 + Math.sin(t * 6) * 0.04 });
-    for (let i = 0; i < 5; i++) bow(ctx, 860 + Math.sin(t * 2 + i) * 50, 420 - home * 90 - i * 22, 24 + (i % 3) * 6);
+
+  // 치료 반짝임: 은은한 초록빛 기둥 + 위로 솟는 별가루 + 동심원 파동
+  if (heal > 0 && jump < 1) {
+    const g = ctx.createLinearGradient(0, by - 260, 0, by);
+    g.addColorStop(0, 'rgba(170,255,205,0)');
+    g.addColorStop(1, 'rgba(170,255,205,' + (0.28 * heal * (1 - jump)) + ')');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(bx - 95, by - 260, 190, 260, 40) : ctx.rect(bx - 95, by - 260, 190, 260); ctx.fill();
+    for (let i = 0; i < 6; i++) {
+      const u = (t * 0.8 + i * 0.17) % 1;
+      star4(ctx, bx - 80 + i * 32 + Math.sin(t * 4 + i) * 8, by - u * 240, 9 * (0.6 + 0.5 * Math.sin(u * Math.PI)) * heal, i % 2 ? '#fff2a8' : '#c8ffe0', t + i);
+    }
+    if (heal < 1) ringFx(ctx, bx, by - 90, 70 + heal * 110, 'rgba(190,255,220,' + (0.6 * (1 - heal) + 0.15) + ')', 5);
+  }
+
+  // 의사 모자 (머리 위에 톡 나타나 회복까지 함께)
+  doctorCap(ctx, bx + 10, by - dH - 6 - (1 - capPop) * 26 + Math.sin(t * 2.4) * 2, capPop, Math.sin(t * 2) * 0.04);
+  if (capK > 0.05 && capK < 0.85) sparkTrail(ctx, bx + 10, by - dH - 30, 56, t, 5, '#ffe066', 10, 4);
+
+  // 건강해진 공룡: 점프·미소 반응 + 하트
+  if (jump > 0) {
+    softGlow(ctx, bx, by - dH * 0.5, 170, '255,246,200', 0.42 * (1 - jump * 0.4));
+    heartsFloat(ctx, bx + 10, by - dH - 8, t, 5, 52, 120, 28);
+    for (let i = 0; i < 4; i++) sparkle(ctx, bx - 90 + i * 58 + Math.sin(t * 3 + i) * 10, by - dH * 0.7 - (i % 2) * 40, 14 + 5 * Math.sin(t * 7 + i), '#fff2a8', t + i);
+  }
+  // 상시 풀꽃 반짝임
+  for (let i = 0; i < 4; i++) {
+    ctx.save(); ctx.globalAlpha = 0.3 + 0.25 * Math.sin(t * 2.2 + i);
+    star4(ctx, 160 + i * 290, 470 + (i % 2) * 60, 7 + 2 * Math.sin(t * 4 + i), '#fff7c2', t * 0.5 + i);
+    ctx.restore();
   }
 }
+
 
 function drawA5(m, ctx, p, t) {
   skyScene(ctx, 430, '#a8dcff', '#dff2ff', '#fff2da', '#9cdc82', '#72c45e');
@@ -790,32 +1163,114 @@ function drawD1(m, ctx, p, t) {
 }
 
 function drawD2(m, ctx, p, t) {
-  skyScene(ctx, 380, '#ffe6b0', '#ffefd0', '#fff6e2', '#e0c48c', '#cfa66a');
-  // 발굴지 구덩이 상자
-  const bx = 300, by = 250, bw = 680, bh = 330;
-  ctx.save();
-  if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 26); ctx.fillStyle = '#c79a5c'; ctx.fill(); } else { ctx.fillStyle = '#c79a5c'; ctx.fillRect(bx, by, bw, bh); }
-  ctx.strokeStyle = '#8f6234'; ctx.lineWidth = 10; if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 26); ctx.stroke(); }
-  ctx.restore();
-  // 화석 (흙 아래) — 드러난 원형 영역만
-  const dig = easeInOut(seg(p, 0.08, 0.86));
-  const fx = 640, fy = 415, fr = 60 + dig * 230;
-  ctx.save();
-  ctx.beginPath(); ctx.arc(fx, fy, fr, 0, TAU); ctx.clip();
-  ctx.fillStyle = '#d9b074'; ctx.fillRect(bx, by, bw, bh);
-  m.drawImg(ctx, 'mg_fossil_skeleton', fx, fy, 250, { alpha: 1 });
-  ctx.restore();
-  // 남은 흙 알갱이 테두리
-  ctx.save(); ctx.strokeStyle = 'rgba(140,100,50,0.5)'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(fx, fy, fr, 0, TAU); ctx.stroke(); ctx.restore();
-  // 붓이 흙을 쓸어냄
-  const ang = t * 5;
-  const brushX = fx + Math.cos(ang) * fr * 0.55, brushY = fy + Math.sin(ang * 1.3) * fr * 0.4;
-  if (p < 0.9) {
-    ctx.save(); ctx.font = '58px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.translate(brushX, brushY); ctx.rotate(0.5 + Math.sin(t * 10) * 0.25); ctx.fillText('🖌️', 0, 0); ctx.restore();
-    dustPuff(ctx, brushX + 10, brushY + 30, 30, 0.45);
+  if (!missionBg(m, ctx, 'mg_bg_d2')) skyScene(ctx, 380, '#ffe6b0', '#ffefd0', '#fff6e2', '#e0c48c', '#cfa66a');
+  // 타임라인: ① 흙 속 일부 드러난 화석 → ② 붓 왕복 솔질 + 흙먼지 → ③ 서서히 드러남 → ④ 빛무리 + 반짝임
+  const dig = easeInOut(seg(p, 0.06, 0.80));
+  const fin = easeOut(seg(p, 0.80, 0.92));
+  const fx = 618, fy = 498, fw = 372, fh = fw * (275 / 426);   // 240
+  const R = lerp(76, 330, dig);
+  const running = m.phase !== 'ready';
+  const brushOn = running && p < 0.86;
+
+  softGlow(ctx, 980, 120, 320, '255,240,190', 0.3);
+
+  // 완성 빛무리 (회전하는 부드러운 빛살)
+  if (fin > 0) {
+    softGlow(ctx, fx, fy, 260, '255,244,180', 0.55 * fin);
+    ctx.save(); ctx.translate(fx, fy);
+    for (let i = 0; i < 12; i++) {
+      ctx.save(); ctx.rotate(t * 0.4 + i * (TAU / 12)); ctx.globalAlpha = 0.22 * fin;
+      const g = ctx.createLinearGradient(0, 0, 300, 0);
+      g.addColorStop(0, 'rgba(255,248,200,0.9)'); g.addColorStop(1, 'rgba(255,248,200,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(20, -14); ctx.lineTo(320, -50); ctx.lineTo(320, 50); ctx.lineTo(20, 14); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
   }
-  if (p > 0.8) for (let i = 0; i < 5; i++) sparkle(ctx, fx + Math.cos(i * 1.26 + t) * 140, fy + Math.sin(i * 1.26 + t) * 90, 14 + 6 * Math.sin(t * 8 + i), '#ffe066', t + i);
+  const pop = 1 + 0.055 * Math.sin(fin * Math.PI);
+  shadowBlob(ctx, fx, fy + fh * 0.34, fw * 0.40, 26, 0.20);
+  m.drawImg(ctx, 'mg_fossil_skeleton', fx, fy, fh, { scaleX: pop, scaleY: pop });
+
+  // 흙 덮개: 유기적인 흙더미(바깥 blob)에서 구멍(안쪽 blob) 밖만 흙으로 덮어 화석이 서서히 드러남
+  const coverA = clamp(1 - fin, 0, 1);
+  if (coverA > 0.01) {
+    const kNoise = (a) => 1 + 0.10 * Math.sin(3 * a + 1.3) + 0.06 * Math.sin(5 * a + 0.4) + 0.035 * Math.sin(7 * a + t * 0.9);
+    const Ro = Math.max(R + 64, 268);
+    const holePath = (dir) => {
+      for (let j = 0; j <= 48; j++) {
+        const i = dir > 0 ? j : 48 - j;
+        const a = (i / 48) * TAU;
+        const k = kNoise(a);
+        const x = fx + Math.cos(a) * R * 1.18 * k, y = fy + Math.sin(a) * R * 0.82 * k;
+        if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    };
+    const outerPath = () => {
+      for (let j = 0; j <= 56; j++) {
+        const a = (j / 56) * TAU;
+        const k = 1 + 0.08 * Math.sin(2 * a + 0.7) + 0.05 * Math.sin(5 * a + 2.1);
+        const x = fx + Math.cos(a) * Ro * 1.16 * k, y = fy + Math.sin(a) * Ro * 0.80 * k;
+        if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    };
+    ctx.save();
+    ctx.globalAlpha = coverA;
+    ctx.beginPath(); outerPath(); holePath(1);
+    const sg = ctx.createLinearGradient(0, fy - Ro * 0.8, 0, fy + Ro * 0.8);
+    sg.addColorStop(0, 'rgba(226,190,140,0.97)'); sg.addColorStop(0.55, 'rgba(205,163,108,0.98)'); sg.addColorStop(1, 'rgba(180,138,86,0.98)');
+    ctx.fillStyle = sg; ctx.fill('evenodd');
+    ctx.clip('evenodd');
+    // 흙 알갱이·자갈 (구멍 밖 흙더미에만)
+    for (let i = 0; i < 54; i++) {
+      const ang = i * 2.399, rad = Ro * (0.55 + 0.45 * ((i * 37) % 100) / 100);
+      const sx = fx + Math.cos(ang) * rad * 1.10, sy = fy + Math.sin(ang) * rad * 0.76;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,236,196,0.35)' : i % 3 === 1 ? 'rgba(130,92,48,0.28)' : 'rgba(160,120,72,0.25)';
+      ctx.beginPath(); ctx.ellipse(sx, sy, 5 + (i % 4) * 2.4, 3 + (i % 3) * 1.6, i % 5, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    // 구멍 테두리 부드러운 흙빛 림
+    ctx.save(); ctx.globalAlpha = coverA;
+    ctx.beginPath(); holePath(1); ctx.strokeStyle = 'rgba(255,235,196,0.9)'; ctx.lineWidth = 8; ctx.stroke();
+    ctx.beginPath(); holePath(1); ctx.strokeStyle = 'rgba(110,74,34,0.35)'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.restore();
+  }
+
+  // 붓 솔질 (왕복) + 흙먼지 파티클
+  if (brushOn) {
+    const sw = t * 4.6;
+    const bx = fx + Math.sin(sw) * fw * 0.34;
+    const by = fy + Math.sin(sw * 0.5 + 0.4) * fh * 0.24 + 6;
+    const brot = 0.52 + Math.cos(sw) * 0.26;
+    ctx.save(); ctx.globalAlpha = 0.35; ctx.strokeStyle = '#fff6dc'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.ellipse(fx, fy + 4, fw * 0.34, fh * 0.24, 0, sw - 0.7, sw + 0.2); ctx.stroke(); ctx.restore();
+    for (let k = 0; k < 3; k++) {
+      const kk = ((t * 3.2 + k * 0.33) % 1);
+      dustPuff(ctx, bx - 34 + k * 26, by + 22 + kk * 20, 26 + kk * 22, 0.42 * (1 - kk) * clamp(dig * 4, 0, 1));
+    }
+    paintBrush(ctx, bx, by, 116, brot);
+  }
+  // 흙먼지가 서서히 사라지며 날아가는 잔가루
+  if (running && p > 0.10 && p < 0.94) {
+    const a = (p < 0.80 ? 1 : 1 - (p - 0.80) / 0.14);
+    for (let i = 0; i < 14; i++) {
+      const ph = (t * 0.5 + i * 0.137) % 1;
+      const ang = i * 2.1;
+      ctx.save(); ctx.globalAlpha = 0.5 * a * (1 - ph);
+      ctx.fillStyle = i % 2 ? '#e8c590' : '#f6dfb6';
+      ctx.beginPath(); ctx.arc(fx + Math.cos(ang) * (90 + ph * 120), fy - 20 + Math.sin(ang) * (50 + ph * 70) - ph * 40, 4 + (i % 3) * 2, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+  }
+  // 완성: 빛무리 링 + 별가루 + 반짝 스파클
+  if (fin > 0) {
+    ringFx(ctx, fx, fy, 120 + fin * 150, 'rgba(255,246,190,' + (0.55 * (1 - fin * 0.5)) + ')', 6);
+    sparkTrail(ctx, fx, fy, 185, t, 8, '#fff2a8', 15, 2.4);
+    for (let i = 0; i < 5; i++) sparkle(ctx, fx - 150 + i * 76 + Math.sin(t * 3 + i) * 10, fy - 90 + (i % 2) * 150, 14 + 6 * Math.sin(t * 7 + i), '#fff7c2', t + i);
+  }
 }
+
 
 function drawD3(m, ctx, p, t) {
   skyScene(ctx, 420, '#ffe6b0', '#ffefd0', '#fff6e2', '#dcc08a', '#c8a468');
@@ -883,35 +1338,84 @@ function drawD4(m, ctx, p, t) {
 }
 
 function drawD5(m, ctx, p, t) {
-  skyScene(ctx, 430, '#8fd0ff', '#d4f0ff', '#fff2d8', '#7fc36a', '#4f9f4a');
-  // 정글 나무 배경
-  m.drawImgBottom(ctx, 'isl_tree_green', 90, 560, 360, {}); m.drawImgBottom(ctx, 'isl_tree_green', 1200, 560, 360, {});
-  // 파라사우롤로푸스 (화면 중앙 크게)
-  const appear = easeOut(seg(p, 0, 0.18));
-  const pan = easeInOut(seg(p, 0.15, 0.85));        // 얼굴 → 등 → 꼬리로 시선 이동
-  const zoomK = 1 + 0.14 * Math.sin(pan * Math.PI);
-  const px = 640 + Math.sin(pan * Math.PI) * -1 * 0;
-  const happy = seg(p, 0.85, 1);
-  const hop = happy * Math.abs(Math.sin(t * 8)) * 18;
-  // 시선 강조용 부드러운 배경 빛
-  ctx.save(); ctx.globalAlpha = 0.5; ctx.fillStyle = '#fff7c9';
-  ctx.beginPath(); ctx.ellipse(px, 470, 300, 240, 0, 0, TAU); ctx.fill(); ctx.restore();
-  m.drawImgBottom(ctx, 'isl_dino_para', px, 660 - hop, 400 * Math.min(1.02, appear) * zoomK, { scaleY: 1 + Math.sin(t * 3) * 0.025 });
-  // 돋보기 원 (관찰 시선)
-  const lensX = lerp(470, 810, pan), lensY = lerp(360, 470, pan);
+  // 카메라 웨이포인트: 전체 → 얼굴 → 발 → 꼬리 → 전체 (부드러운 줌·팬)
+  const wps = [
+    { at: 0.00, z: 1.00, fx: 640, fy: 400 },
+    { at: 0.06, z: 1.00, fx: 640, fy: 400 },
+    { at: 0.24, z: 1.52, fx: 748, fy: 300 },
+    { at: 0.32, z: 1.52, fx: 748, fy: 300 },
+    { at: 0.48, z: 1.52, fx: 640, fy: 524 },
+    { at: 0.56, z: 1.52, fx: 640, fy: 524 },
+    { at: 0.72, z: 1.52, fx: 505, fy: 445 },
+    { at: 0.80, z: 1.52, fx: 505, fy: 445 },
+    { at: 0.93, z: 1.00, fx: 640, fy: 400 },
+    { at: 1.00, z: 1.00, fx: 640, fy: 400 },
+  ];
+  const c0 = camPath(wps, p);
+  const cam = camClamp(c0.zoom, c0.fx, c0.fy);
+
+  const wFace = seg(p, 0.10, 0.16) * (1 - seg(p, 0.28, 0.34));
+  const wFeet = seg(p, 0.34, 0.40) * (1 - seg(p, 0.50, 0.56));
+  const wTail = seg(p, 0.58, 0.64) * (1 - seg(p, 0.74, 0.80));
+  const wSum = wFace + wFeet + wTail;
+  const tx = wSum > 0.001 ? (wFace * 748 + wFeet * 640 + wTail * 505) / wSum : 640;
+  const ty = wSum > 0.001 ? (wFace * 300 + wFeet * 540 + wTail * 445) / wSum : 400;
+  const late = easeOut(seg(p, 0.84, 0.90));
+  const look = Math.sin(t * 2.6) * late;
+  const wag = Math.sin(t * 9) * (0.35 + 0.65 * Math.max(wTail, late));
+
   ctx.save();
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 16; ringFx(ctx, lensX, lensY, 175 + Math.sin(t * 4) * 3, 'rgba(255,255,255,0.92)', 14);
-  ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 7; ringFx(ctx, lensX, lensY, 162, 'rgba(255,210,60,0.95)', 6);
-  ctx.fillStyle = '#8a5a2e'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(lensX + 120, lensY + 130, 26, 110, 13) : ctx.rect(lensX + 120, lensY + 130, 26, 110); ctx.fill();
-  ctx.restore();
-  // 나팔 소리 ♪
-  for (let k = 0; k < 3; k++) {
-    const u = (t * 0.7 + k * 0.33) % 1;
-    ctx.save(); ctx.globalAlpha = (1 - u) * 0.9; ctx.font = '54px system-ui, sans-serif'; ctx.fillStyle = '#4a8ad8'; ctx.textAlign = 'center';
-    ctx.fillText('♪', px + 130 + u * 90, 250 - u * 70 + Math.sin(u * 8 + k) * 14); ctx.restore();
+  applyCam(ctx, cam);
+  if (!missionBg(m, ctx, 'mg_bg_d5')) skyScene(ctx, 430, '#8fd0ff', '#d4f0ff', '#fff2d8', '#7fc36a', '#4f9f4a');
+  softGlow(ctx, 640, 120, 380, '255,246,190', 0.32);
+
+  // 큰 파라사우롤로푸스 (전면 등장 · 숨쉬기 + 두리번 + 꼬리 흔들기)
+  shadowBlob(ctx, 640, 604, 150, 28, 0.24);
+  const breathe = 1 + Math.sin(t * 2.2) * 0.016;
+  drawSpriteSkew(m, ctx, 'isl_dino_para', 640 + look * 8, 600, 470, {
+    skewX: look * 0.085 + wag * 0.035,
+    scaleX: 1 + Math.sin(t * 1.8) * 0.012,
+    scaleY: breathe + late * Math.abs(Math.sin(t * 6)) * 0.02,
+    extraY: late * Math.abs(Math.sin(t * 6)) * 6,
+  });
+  // 풀꽃 위 반짝 (상시)
+  for (let i = 0; i < 4; i++) {
+    ctx.save(); ctx.globalAlpha = 0.3 + 0.25 * Math.sin(t * 2 + i);
+    star4(ctx, 300 + i * 230 + Math.sin(t * 0.8 + i) * 10, 560 + (i % 2) * 30, 7 + 2 * Math.sin(t * 4 + i), '#fff7c2', t * 0.5 + i);
+    ctx.restore();
   }
-  if (happy > 0) for (let i = 0; i < 4; i++) bow(ctx, px + Math.sin(t * 2 + i) * 70, 300 - happy * 60 - i * 24, 24 + (i % 3) * 6);
+
+  // 순차 조명·강조 (얼굴 → 발 → 꼬리)
+  if (wSum > 0.001) {
+    const w = clamp(wSum, 0, 1);
+    const rr = 150 + 8 * Math.sin(t * 5);
+    const sg = ctx.createRadialGradient(tx, ty, rr * 0.55, tx, ty, rr * 1.9);
+    sg.addColorStop(0, 'rgba(12,20,10,0)');
+    sg.addColorStop(0.55, 'rgba(12,20,10,' + (0.18 * w) + ')');
+    sg.addColorStop(1, 'rgba(12,20,10,' + (0.46 * w) + ')');
+    ctx.fillStyle = sg; ctx.fillRect(0, 0, DW, DH);
+    softGlow(ctx, tx, ty, rr * 1.45, '255,248,200', 0.40 * w);
+    ringFx(ctx, tx, ty, rr, 'rgba(255,255,255,' + (0.9 * w) + ')', 7);
+    ringFx(ctx, tx, ty, rr + 12, 'rgba(255,210,60,' + (0.85 * w) + ')', 4);
+    sparkTrail(ctx, tx, ty, rr * 1.12, t, 6, '#fff2a8', 13 * w + 4, 2.8);
+  }
+
+  // 마무리: 활짝 두리번 + 꼬리 흔들기 + 하트/반짝임
+  if (late > 0) {
+    softGlow(ctx, 700, 360, 240, '255,246,200', 0.34 * late);
+    heartsFloat(ctx, 790, 300, t, 5, 60, 110, 28);
+    for (let i = 0; i < 5; i++) sparkle(ctx, 420 + i * 95 + Math.sin(t * 3 + i) * 10, 260 + (i % 2) * 180, 14 + 6 * Math.sin(t * 7 + i), '#fff7c2', t + i);
+    // 꼬리 살랑살랑 표시
+    ctx.save(); ctx.globalAlpha = 0.6 * late; ctx.strokeStyle = '#fff3b0'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    for (let k = 0; k < 2; k++) {
+      const off = Math.sin(t * 9 + k * 1.4) * 8;
+      ctx.beginPath(); ctx.arc(430, 470 + off, 36 + k * 16, -0.9, 0.2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
 }
+
 
 // ------------------------------------------------------------
 // 클래스 레지스트리 (hub 옵션 oneTouch=true 일 때만 사용)

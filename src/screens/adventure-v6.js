@@ -1,12 +1,11 @@
-// GAME 02 v6.3 — 낮은 시점 2.5D 공룡섬 (#/adventure-v6-island) 완성본 화면
+// GAME 02 v6.4 — 낮은 시점 2.5D 공룡섬 (#/adventure-v6-island) 완성본 화면
 //  · 구역별 동화풍 배경 일러스트(assets/v6_bg 6장 · 무료 images CLI 생성 · 아스팔트 0%) + 움직이는 공룡/자동차 레이어
 //  · 큰 공룡(화면 높이 25~35% · 자동차 대비 2.0× 이상) · 작은 탐험차(12~15%) · 터치 자동 이동(원형 표식 + 굽은 점선)
-//  · 🗺️ 지도 버튼 = 전체 공룡섬 지도(6개 구역을 한눈에 보고 구역 탭 → 즉시 이동) · 좌/우 화살표 구역 이동
+//  · 🗺️ 지도 버튼 = 동화풍 공룡섬 일러스트 지도(assets/v6_bg/island_map.webp · 6개 구역 핀 정렬 → 구역 탭 즉시 이동) · 좌/우 화살표 구역 이동
 //  · 19개 미션 원터치 단순화 (MinigameHub oneTouch:true — 큰 그림 + 2~4글자 버튼 1개 → 자동 연출 → 완료 음성)
 //  · 독립 저장 meta.adventureV6만 사용 — 본 경로(v5.2.0 / #/adventure-v4-25d)와 원본 GLB 2종은 건드리지 않습니다.
 import { playTick } from '../core/audio.js';
 import { LowAngleV6Engine, V6_ZONES, DW, DH } from '../games/adventure-v4/lowangleV6.js';
-import { ROADS, RIVER, shoreX, CAMP, BUILDINGS } from '../games/adventure-v4/worldDataV6.js';
 import { MinigameHub } from '../games/minigames/hub.js';
 import { gameDef, starTotal, MISSION_TOTAL } from '../games/minigames/data.js';
 import { setMinigameMuted } from '../games/minigames/audio.js';
@@ -222,67 +221,41 @@ export async function mountAdventureV6(root, ctx) {
   let mapOpen = false;
   const MX = (wx) => (wx / 2400) * 1280, MY = (wz) => (wz / 1600) * 720;
 
+  // v6.4: 동화풍 공룡섬 일러스트 지도(assets/v6_bg/island_map.webp · 1600×900) — 6개 구역 핀은 V6_ZONES.map 좌표
+  let islandMapImg = null;
+  const islandMapReady = new Promise((res) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => { islandMapImg = img; res(true); };
+    img.onerror = () => res(false);
+    img.src = './assets/v6_bg/island_map.webp';
+  });
+
   function drawIslandMap() {
     const c = mapCanvas, g = c.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);
-    // 바다
-    const sg = g.createLinearGradient(0, 0, 1280, 720);
-    sg.addColorStop(0, '#8fe3f2'); sg.addColorStop(0.5, '#4cc0e0'); sg.addColorStop(1, '#1d93c8');
-    g.fillStyle = sg; g.fillRect(0, 0, 1280, 720);
-    // 잔물결
-    g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 3;
-    for (let i = 0; i < 26; i++) { const x = (i * 173) % 1280, y = (i * 97) % 720; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 22, y - 6, x + 44, y); g.stroke(); }
-    // 섬 육지 (둥근 유기적 섬)
-    g.save();
-    g.beginPath();
-    g.moveTo(MX(70), MY(760));
-    g.quadraticCurveTo(MX(60), MY(360), MX(420), MY(250));
-    g.quadraticCurveTo(MX(900), MY(170), MX(1420), MY(250));
-    g.quadraticCurveTo(MX(1960), MY(300), MX(2090), MY(700));
-    g.quadraticCurveTo(MX(2160), MY(1120), MX(1780), MY(1520));
-    g.quadraticCurveTo(MX(1240), MY(1620), MX(760), MY(1540));
-    g.quadraticCurveTo(MX(200), MY(1480), MX(70), MY(760));
-    g.closePath();
-    const lg = g.createLinearGradient(0, 100, 0, 700);
-    lg.addColorStop(0, '#8fd872'); lg.addColorStop(1, '#6fc35a');
-    g.fillStyle = lg; g.fill();
-    g.strokeStyle = '#f0dca8'; g.lineWidth = 16; g.stroke();
-    g.clip();
-    // 바이옴
-    const biome = (wx, wz, rw, rz, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(MX(wx), MY(wz), rw, rz, 0, 0, Math.PI * 2); g.fill(); };
-    biome(360, 900, 230, 180, 'rgba(24,96,42,0.55)');       // 정글
-    biome(1230, 1320, 290, 150, 'rgba(226,240,132,0.75)');  // 초원
-    biome(1215, 410, 230, 90, 'rgba(150,146,132,0.9)');     // 바위산/동굴
-    biome(1850, 480, 200, 110, 'rgba(230,208,162,0.96)');   // 화석 발굴지
-    biome(540, 420, 180, 110, 'rgba(120,200,170,0.55)');    // 폭포 계곡
-    // 모래사장(동쪽 해안)
-    g.beginPath();
-    for (let z = 200; z <= 1600; z += 80) { const x = shoreX(z) - 165; if (z === 200) g.moveTo(MX(x), MY(z)); else g.lineTo(MX(x), MY(z)); }
-    for (let z = 1600; z >= 200; z -= 80) g.lineTo(MX(shoreX(z) + 6), MY(z));
-    g.closePath(); g.fillStyle = '#f4e0a4'; g.fill();
-    // 강
-    g.strokeStyle = '#55cfd3'; g.lineWidth = 16; g.lineJoin = 'round'; g.lineCap = 'round';
-    g.beginPath(); RIVER.pts.forEach((p, i) => { if (i === 0) g.moveTo(MX(p[0]), MY(p[1])); else g.lineTo(MX(p[0]), MY(p[1])); }); g.stroke();
-    // 도로 (흙길·자갈길·모래길)
-    const RC = { dirt: '#d9a86a', gravel: '#c2b69f', sandroad: '#f7e3ab' };
-    g.lineJoin = 'round'; g.lineCap = 'round';
-    for (const road of ROADS) {
-      g.beginPath(); road.pts.forEach((p, i) => { if (i === 0) g.moveTo(MX(p[0]), MY(p[1])); else g.lineTo(MX(p[0]), MY(p[1])); });
-      g.strokeStyle = 'rgba(90,60,25,0.5)'; g.lineWidth = Math.max(4, road.width * 0.11) + 3; g.stroke();
-      g.strokeStyle = RC[road.kind] || '#d9a86a'; g.lineWidth = Math.max(4, road.width * 0.11); g.stroke();
+    if (islandMapImg) {
+      g.drawImage(islandMapImg, 0, 0, 1280, 720);
+      // 핀·이름표가 잘 보이게 아주 옅은 따뜻한 비네트
+      const vg = g.createRadialGradient(640, 360, 320, 640, 360, 760);
+      vg.addColorStop(0, 'rgba(255,250,235,0)'); vg.addColorStop(1, 'rgba(255,246,220,0.22)');
+      g.fillStyle = vg; g.fillRect(0, 0, 1280, 720);
+    } else {
+      g.fillStyle = '#7fd4e8'; g.fillRect(0, 0, 1280, 720);
+      islandMapReady.then(() => { if (mapOpen) drawIslandMap(); });
     }
-    // 캠프
-    g.fillStyle = '#ecd9ae'; g.beginPath(); g.arc(MX(CAMP.x), MY(CAMP.z), 16, 0, Math.PI * 2); g.fill();
-    for (const b of BUILDINGS) { g.fillStyle = b.id === 'hospital' ? '#ff6b6b' : b.id === 'garage' ? '#c98a3a' : b.id === 'fire' ? '#e0352b' : '#3d8ee0'; g.beginPath(); g.arc(MX(b.x), MY(b.z), 6, 0, Math.PI * 2); g.fill(); }
-    g.restore();
     // 구역 핀 6개
     mapMarkers = [];
     for (const z of V6_ZONES) {
       const x = MX(z.map.x), y = MY(z.map.z), cur = z.id === engine.zone.id;
       mapMarkers.push({ id: z.id, x, y, r: 62 });
       g.save();
-      if (cur) { g.strokeStyle = '#ffd23c'; g.lineWidth = 10; g.beginPath(); g.arc(x, y, 46, 0, Math.PI * 2); g.stroke(); }
-      g.fillStyle = cur ? '#fff3c4' : 'rgba(255,255,255,0.96)';
+      // 핀 그림자 + 흰 테두리(일러스트 위에서도 또렷하게)
+      g.shadowColor = 'rgba(40, 30, 10, 0.35)'; g.shadowBlur = 14; g.shadowOffsetY = 5;
+      g.fillStyle = 'rgba(255,255,255,0.98)'; g.beginPath(); g.arc(x, y, 44, 0, Math.PI * 2); g.fill();
+      g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+      if (cur) { g.strokeStyle = '#ffd23c'; g.lineWidth = 10; g.beginPath(); g.arc(x, y, 48, 0, Math.PI * 2); g.stroke(); }
+      g.fillStyle = cur ? '#fff3c4' : 'rgba(255,255,255,0.98)';
       g.strokeStyle = cur ? '#f0a200' : '#8fc4e8'; g.lineWidth = 6;
       g.beginPath(); g.arc(x, y, 36, 0, Math.PI * 2); g.fill(); g.stroke();
       g.font = '40px system-ui, "Apple Color Emoji", "Noto Color Emoji", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -291,8 +264,10 @@ export async function mountAdventureV6(root, ctx) {
       g.font = '900 24px "Jua", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
       const tw = Math.max(70, g.measureText(z.name).width + 26);
       const bx = Math.min(1280 - tw - 6, Math.max(6, x - tw / 2)), by = Math.min(720 - 40, y + 44);
-      g.fillStyle = cur ? '#fff7d6' : 'rgba(255,255,255,0.95)'; g.strokeStyle = cur ? '#f0a200' : '#b8d8ee'; g.lineWidth = 4;
-      g.beginPath(); g.roundRect ? g.roundRect(bx, by, tw, 34, 17) : g.rect(bx, by, tw, 34); g.fill(); g.stroke();
+      g.shadowColor = 'rgba(40, 30, 10, 0.28)'; g.shadowBlur = 8; g.shadowOffsetY = 3;
+      g.fillStyle = cur ? '#fff7d6' : 'rgba(255,255,255,0.96)'; g.strokeStyle = cur ? '#f0a200' : '#b8d8ee'; g.lineWidth = 4;
+      g.beginPath(); g.roundRect ? g.roundRect(bx, by, tw, 34, 17) : g.rect(bx, by, tw, 34); g.fill();
+      g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; g.stroke();
       g.fillStyle = '#5a3a1e'; g.fillText(z.name, bx + tw / 2, by + 18);
       g.restore();
     }

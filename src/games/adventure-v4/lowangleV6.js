@@ -1,7 +1,7 @@
-// GAME 02 v6.3 — 낮은 시점 2.5D 인플레이 엔진 (#/adventure-v6-island)
+// GAME 02 v6.4 — 낮은 시점 2.5D 인플레이 엔진 (#/adventure-v6-island)
 // 구역별 동화풍 배경 일러스트(assets/v6_bg/*.webp · 아스팔트 0%) 위에
 //   · 대표 공룡(화면 높이 25~35% · 자동차 대비 2.0× 이상 · 숨쉬기/흔들림/배회)
-//   · 작은 탐험차(화면 높이 12~15%)
+//   · 작은 탐험차(화면 높이 12~15% · v6.4: 이동 각도에 맞는 8방향 스프라이트 + 부드러운 방향 전환)
 // 를 낮은 시점 원근 스케일(멀리 갈수록 살짝 작게 · 앞으로 올수록 살짝 크게)로 그립니다.
 // 조작: 터치 자동 이동(원형 표식 + 부드러운 점선 경로 + 감속 정지) · 차량 탭 정지 · 공룡 탭/근접 반응(하트·말풍선·소리).
 // 기존 v4·v6.2 탑뷰 엔진(engineV6.js/worldDataV6.js)과 본 경로(v5.2.0)는 건드리지 않습니다.
@@ -29,12 +29,19 @@ export const SPR = {
   ankylo: { key: 'dino_ankylo', opq: 212, boxO: 0.96, boxB: 0.022, flip0: true, shout: '빙글빙글!', name: '안킬로', tint: '#e8c898' },
   raptor: { key: 'dino_raptor', opq: 212, boxO: 0.97, boxB: 0.015, flip0: true, shout: '깡총깡총!', name: '벨로키', tint: '#c8f090' },
 };
-export const CAR_SPR = { key: 'car_side', boxO: 0.96, boxB: 0.019, opq: 96 };
+export const CAR_SPR = { key: 'car_e', boxO: 0.98, boxB: 0.01, opq: 96 };
+// v6.4: 8방향 차 렌더링 — 이동 각도(화면 기준 · 0=오른쪽=동, π/2=아래=남)에 맞는 스프라이트 선택
+export const CAR_DIRS = ['car_e', 'car_se', 'car_s', 'car_sw', 'car_w', 'car_nw', 'car_n', 'car_ne'];
+export function carDirKey(angle) {
+  const step = Math.PI / 4;
+  const idx = ((Math.round(angle / step) % 8) + 8) % 8;
+  return CAR_DIRS[idx];
+}
 
 // 6개 대표 구역 — 배경 1장 + 공룡 2~4마리(모두 숨쉬기·흔들림·배회) + 미션 게임 묶음
 export const V6_ZONES = [
   {
-    id: 'meadow', name: '초원', emoji: '🌾', bg: './assets/v6_bg/meadow.webp', game: 'versus', map: { x: 1230, z: 1320 },
+    id: 'meadow', name: '초원', emoji: '🌾', bg: './assets/v6_bg/meadow.webp', game: 'versus', map: { x: 638, z: 678 },
     start: { x: 0.5, y: 0.74 },
     dinos: [
       { id: 'trike', x: 0.70, y: 0.60, flip: false },
@@ -43,7 +50,7 @@ export const V6_ZONES = [
     ],
   },
   {
-    id: 'jungle', name: '정글', emoji: '🌴', bg: './assets/v6_bg/jungle.webp', game: 'explore', map: { x: 360, z: 900 },
+    id: 'jungle', name: '정글', emoji: '🌴', bg: './assets/v6_bg/jungle.webp', game: 'explore', map: { x: 1884, z: 467 },
     start: { x: 0.5, y: 0.76 },
     dinos: [
       { id: 'raptor', x: 0.68, y: 0.64, flip: true },
@@ -53,7 +60,7 @@ export const V6_ZONES = [
     ],
   },
   {
-    id: 'waterfall', name: '폭포', emoji: '🌊', bg: './assets/v6_bg/waterfall.webp', game: 'explore', map: { x: 540, z: 430 },
+    id: 'waterfall', name: '폭포', emoji: '🌊', bg: './assets/v6_bg/waterfall.webp', game: 'explore', map: { x: 1178, z: 262 },
     start: { x: 0.48, y: 0.76 },
     dinos: [
       { id: 'brachio', x: 0.72, y: 0.56, flip: true },
@@ -62,7 +69,7 @@ export const V6_ZONES = [
     ],
   },
   {
-    id: 'beach', name: '해변', emoji: '🏖️', bg: './assets/v6_bg/beach.webp', game: 'versus', map: { x: 1990, z: 980 },
+    id: 'beach', name: '해변', emoji: '🏖️', bg: './assets/v6_bg/beach.webp', game: 'versus', map: { x: 675, z: 1156 },
     start: { x: 0.42, y: 0.78 },
     dinos: [
       { id: 'ptera', x: 0.72, y: 0.52, flip: false },
@@ -71,7 +78,7 @@ export const V6_ZONES = [
     ],
   },
   {
-    id: 'fossil', name: '화석', emoji: '🦴', bg: './assets/v6_bg/fossil.webp', game: 'explore', map: { x: 1850, z: 480 },
+    id: 'fossil', name: '화석', emoji: '🦴', bg: './assets/v6_bg/fossil.webp', game: 'explore', map: { x: 1744, z: 711 },
     start: { x: 0.5, y: 0.78 },
     dinos: [
       { id: 'trex', x: 0.30, y: 0.60, flip: true },
@@ -80,7 +87,7 @@ export const V6_ZONES = [
     ],
   },
   {
-    id: 'cave', name: '동굴', emoji: '💎', bg: './assets/v6_bg/cave.webp', game: 'build', map: { x: 1215, z: 410 },
+    id: 'cave', name: '동굴', emoji: '💎', bg: './assets/v6_bg/cave.webp', game: 'build', map: { x: 1847, z: 1067 },
     start: { x: 0.5, y: 0.80 },
     dinos: [
       { id: 'ankylo', x: 0.32, y: 0.62, flip: true },
@@ -120,7 +127,7 @@ export class LowAngleV6Engine {
     this.cssW = DW; this.cssH = DH; this.dpr = 1; this.scale = 1; this.ox = 0; this.oy = 0;
     this.zoneIdx = 0;
     this.dinos = [];
-    this.car = { x: 0.5, y: 0.74, dir: 1, speed: 0 };
+    this.car = { x: 0.5, y: 0.74, dir: 1, speed: 0, angle: 0, targetAngle: 0 };
     this.path = null; this.pathCum = []; this.pathS = 0; this.pathTotal = 0;
     this.ring = null;
     this.hearts = []; this.sparkles = [];
@@ -153,12 +160,13 @@ export class LowAngleV6Engine {
       const key = SPR[k].key;
       jobs.push(loadImg(SPRITE_DIR + key + '.webp').then((img) => { if (img) this.images[key] = img; }));
     }
-    jobs.push(loadImg(SPRITE_DIR + CAR_SPR.key + '.webp').then((img) => { if (img) this.images[CAR_SPR.key] = img; }));
+    for (const k of CAR_DIRS) jobs.push(loadImg('./assets/v6_car/' + k + '.webp').then((img) => { if (img) this.images[k] = img; }));
     for (const z of V6_ZONES) {
       jobs.push(loadImg(z.bg).then((img) => { if (img) this.bgs[z.id] = img; }));
     }
     await Promise.all(jobs);
-    const spriteOk = Object.values(SPR).every((s) => !!this.images[s.key]) && !!this.images[CAR_SPR.key];
+    // v6.4: 8방향 차 스프라이트 8장 모두 있어야 준비 완료 (하나라도 없으면 car_e 로 폴백 렌더)
+    const spriteOk = Object.values(SPR).every((s) => !!this.images[s.key]) && CAR_DIRS.every((k) => !!this.images[k]);
     const bgOk = V6_ZONES.every((z) => !!this.bgs[z.id]);
     this.assetsReady = spriteOk && bgOk;
     this._initZone(this.zoneIdx, true);
@@ -207,7 +215,7 @@ export class LowAngleV6Engine {
         bubbleDrawn: false,
       };
     });
-    this.car.x = z.start.x; this.car.y = z.start.y; this.car.dir = 1; this.car.speed = 0;
+    this.car.x = z.start.x; this.car.y = z.start.y; this.car.dir = 1; this.car.speed = 0; this.car.angle = 0; this.car.targetAngle = 0;
     this.path = null; this.ring = null; this.autoStop = false;
     this.hearts.length = 0; this.sparkles.length = 0;
     if (!this.visited.has(z.id)) {
@@ -311,7 +319,7 @@ export class LowAngleV6Engine {
     const a = pts[i - 1], b = pts[i];
     const l = cum[i] - cum[i - 1] || 1;
     const k = (s - cum[i - 1]) / l;
-    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, dx: b.x - a.x };
+    return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, dx: b.x - a.x, dy: b.y - a.y };
   }
 
   greetDino(d, reason = 'near') {
@@ -374,7 +382,7 @@ export class LowAngleV6Engine {
     const s = persp(c.y);
     const opqH = CAR_SPR.opq * s;
     const drawH = opqH / CAR_SPR.boxO;
-    const img = this.images[CAR_SPR.key];
+    const img = this.images[carDirKey(this.car.angle)] || this.images[CAR_SPR.key];
     const asp = img ? img.naturalWidth / img.naturalHeight : 1.42;
     const drawW = drawH * asp;
     const cx = c.x * DW;
@@ -417,6 +425,13 @@ export class LowAngleV6Engine {
       const near = Math.abs(dx) < 190 && Math.abs((b.y - a.y) * (GY1 - GY0)) < 70;
       if (near) { const push = (dx >= 0 ? 1 : -1) * 0.0008; a.x = clamp(a.x - push, 0.05, 0.95); b.x = clamp(b.x + push, 0.05, 0.95); }
     }
+    // v6.4: 차량 방향 부드럽게 회전 (8방향 스프라이트 전환 · 최단 각도)
+    {
+      let da = this.car.targetAngle - this.car.angle;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      this.car.angle += da * Math.min(1, dt * 7);
+    }
     // 차량 이동
     if (this.path) {
       const remaining = this.pathTotal - this.pathS;
@@ -431,7 +446,14 @@ export class LowAngleV6Engine {
         this.onEvent('arrive', { x: end.x, y: end.y, arrives: this.arriveCount });
       } else {
         const p = this._pointAt(this.pathS);
-        if (p) { this.car.x = p.x; this.car.y = p.y; if (Math.abs(p.dx) > 0.0015) this.car.dir = p.dx >= 0 ? 1 : -1; }
+        if (p) {
+          this.car.x = p.x; this.car.y = p.y;
+          if (Math.abs(p.dx) > 0.0004 || Math.abs(p.dy) > 0.0004) {
+            // 화면 좌표계(가로=dx·DW, 세로=dy·(GY1-GY0)) 기준 이동 각도 → 8방향 스프라이트
+            this.car.targetAngle = Math.atan2(p.dy * (GY1 - GY0), p.dx * DW);
+            if (Math.abs(p.dx) > 0.0015) this.car.dir = p.dx >= 0 ? 1 : -1;
+          }
+        }
       }
     } else { this.car.speed = 0; }
     // 링 페이드
@@ -615,7 +637,7 @@ export class LowAngleV6Engine {
   }
 
   _drawCar(ctx) {
-    const img = this.images[CAR_SPR.key];
+    const img = this.images[carDirKey(this.car.angle)] || this.images[CAR_SPR.key];
     if (!img) return;
     const m = this.carDrawMetrics();
     const c = this.car;
@@ -623,7 +645,7 @@ export class LowAngleV6Engine {
     const bob = moving ? Math.abs(Math.sin(this.time * 12)) * 3 * m.s : Math.sin(this.time * 2.2) * 0.8;
     const tilt = moving ? Math.sin(this.time * 10) * 0.02 : 0;
     this._drawSpriteTrim(ctx, img, m.cx, m.sy, m.drawH, m.drawW, CAR_SPR.boxB, {
-      flip: c.dir < 0, rot: tilt, extraY: bob, scaleX: 1, scaleY: 1 + (moving ? Math.min(0.05, c.speed / 12000) : 0),
+      flip: false, rot: tilt, extraY: bob, scaleX: 1, scaleY: 1 + (moving ? Math.min(0.05, c.speed / 12000) : 0),
     });
   }
 
@@ -678,6 +700,7 @@ export class LowAngleV6Engine {
       fade: +this.zoneFade.toFixed(2),
       car: {
         x: +this.car.x.toFixed(4), y: +this.car.y.toFixed(4), dir: this.car.dir, speed: +this.car.speed.toFixed(1),
+        angle: +this.car.angle.toFixed(3), targetAngle: +this.car.targetAngle.toFixed(3), dirKey: carDirKey(this.car.angle),
         screenX: +cm.cx.toFixed(1), screenY: +cm.sy.toFixed(1), opaqueH: +cm.opqH.toFixed(1), drawH: +cm.drawH.toFixed(1),
         opaquePct: +(cm.opqH / DH * 100).toFixed(2), persp: +cm.s.toFixed(3),
         box: { x0: +((cm.cx - cm.drawW * 0.46)).toFixed(1), x1: +((cm.cx + cm.drawW * 0.46)).toFixed(1), y0: +(cm.sy - cm.opqH).toFixed(1), y1: +(cm.sy + 4).toFixed(1) },
