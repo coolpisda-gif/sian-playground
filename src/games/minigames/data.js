@@ -3,6 +3,17 @@
 
 export const MINIGAME_ASSET_DIR = './assets/minigames/';
 export const ISLAND_ASSET_DIR = './assets/renewal-25d/';
+// v5.1.0: 2D 도형 소품 대체 2.5D 투명 WebP + 만 3세 친화 한국어 음성 안내 (새 폴더 — 기존 에셋 폴더는 그대로)
+export const V51_ASSET_DIR = './assets/v51/';
+export const VOICE_DIR = './assets/v51/voice/';
+// 짧고 밝은 한국어 안내 음성 (무료 TTS, 모노 32kbps — 파일당 7~21KB)
+export const VOICE_KEYS = [
+  'mg_hub_enter', 'mg_cat_rescue', 'mg_cat_build', 'mg_cat_versus', 'mg_cat_explore',
+  'mg_complete_1', 'mg_complete_2', 'mg_crown', 'mg_retry', 'mg_exhibit',
+];
+export const CATEGORY_VOICE = {
+  rescue: 'mg_cat_rescue', build: 'mg_cat_build', versus: 'mg_cat_versus', explore: 'mg_cat_explore',
+};
 
 // ---------- 4대 미니게임 ----------
 export const GAME_DEFS = [
@@ -74,8 +85,10 @@ export const ENCYCLOPEDIA_ORDER = ['stego', 'trex', 'trike', 'para', 'brachio', 
 // ---------- 공룡섬 영구 반영(건설·꾸미기) ----------
 // B-3 공룡 집: 광장 북쪽 잔디에 영구 등장
 export const ISLAND_HOUSE = { x: 1218, z: 652, h: 252 };
-// B-4 새 다리: 강 중류(545,568)를 남북으로 건너는 다리 — 통행 가능(충돌 없음)
-export const ISLAND_BRIDGE = { x: 150, z: 605, h: 146, rot: 1.44 };
+// B-4 새 다리: 서쪽 강(150,605 부근)을 남북으로 건너는 다리 — 통행 가능(충돌 없음)
+// v5.1.0: 세로로 돌린 3/4 아치 스프라이트가 사다리처럼 보이던 것을 전용 정면 2.5D 다리(bridge_west.webp)로 교체.
+//   좌표 (150,605) 는 그대로 두고, 상판 중심(deckZ)을 강 한가운데(z≈639)에 맞춰 강을 자연스럽게 가로지르게 합니다.
+export const ISLAND_BRIDGE = { x: 150, z: 605, deckZ: 639, h: 236, sprite: 'v51_bridge_west', rot: 1.44 };
 // B-5 꾸미기: 미션의 놀이터 자리 4곳 ↔ 공룡섬 광장 주변 4곳 (자동 정렬)
 export const DECOR_PADS = [
   { pad: 0, x: 1120, z: 952 },

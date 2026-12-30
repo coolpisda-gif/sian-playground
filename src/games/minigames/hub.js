@@ -1,10 +1,10 @@
 // v5.0 미니게임 허브 — 4대 미니게임 · 19미션 목록/별/체크 · 차량 6종 차고 · 미션 화면 · 완료 축하 · meta.minigames 저장
 import {
   GAME_DEFS, MISSION_DEFS, MISSION_TOTAL, VEHICLES, missionDef, missionsOfGame, gameDef, vehicleDef,
-  defaultMinigames, normalizeMinigames, starTotal, DINO_INFO,
+  defaultMinigames, normalizeMinigames, starTotal, DINO_INFO, CATEGORY_VOICE,
 } from './data.js';
 import { loadMinigameAssets } from './assets.js';
-import { sayVoice, playCelebrateMp3, sfx, unlockMinigameAudio, setMinigameMuted, isMinigameMuted, stopVoice } from './audio.js';
+import { sayVoice, playVoiceKey, playCelebrateMp3, sfx, unlockMinigameAudio, setMinigameMuted, isMinigameMuted, stopVoice } from './audio.js';
 import { MISSION_CLASSES } from './missions/index.js';
 
 const STYLE_ID = 'mg-style';
@@ -109,6 +109,7 @@ const STYLE_TEXT = `
 .mg-complete-card p { margin: 0 0 8px; font-size: clamp(15px, 1.4vw, 20px); font-weight: 800; color: #7a5a1a; }
 .mg-complete-star { display: inline-flex; align-items: center; gap: 6px; padding: 6px 20px; border-radius: 999px; background: #fff; border: 3px solid #ffd76a; color: #b56a00; font-weight: 900; font-size: clamp(17px, 1.6vw, 23px); margin-bottom: 12px; }
 .mg-complete-star.again { border-color: #b9c7d4; color: #5a7188; }
+.mg-complete-crown { display: inline-block; margin: 0 0 12px; padding: 7px 20px; border-radius: 999px; background: linear-gradient(180deg, #fff3b8, #ffd23c); border: 3px solid #fff; color: #7a4a00; font-weight: 900; font-size: clamp(15px, 1.4vw, 20px); box-shadow: 0 4px 0 rgba(170, 110, 0, .35); }
 .mg-complete-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .mg-complete-btns button { border: 3px solid #fff; border-radius: 999px; padding: 10px 20px; font-weight: 900; font-size: clamp(14px, 1.3vw, 18px); color: #fff; box-shadow: 0 5px 0 rgba(0,0,0,.22); }
 .mg-complete-btns button:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.22); }
@@ -171,6 +172,9 @@ export class MinigameHub {
     this.progressTimer = null;
     this.muted = false;
     this._builtListeners = new Set();
+    this._completeVoiceCount = 0;   // v5.1: 완료 칭찬 음성 번갈아 재생
+    this._lastVoice = null;         // v5.1: 마지막 안내 음성 정보(테스트/디버그)
+    this._crownVoiceTimer = null;
 
     this.root = document.createElement('div');
     this.root.id = 'mg-root';
@@ -307,6 +311,10 @@ export class MinigameHub {
     this.hubGame = gameId;
     this.onOpenChange(true);
     this.openHub(gameId);
+    // v5.1: 허브 진입 / 카테고리(구역 배지로 바로 열기) 짧은 한국어 음성 안내
+    const g0 = gameId ? gameDef(gameId) : null;
+    if (g0) this._lastVoice = this.say(`${g0.emoji} ${g0.title}! ${g0.desc}`, { voiceKey: CATEGORY_VOICE[g0.id], force: true, ms: 2800 });
+    else this._lastVoice = this.say('공룡 미션 놀이터에 왔어요! 하고 싶은 놀이를 골라 봐요!', { voiceKey: 'mg_hub_enter', force: true, ms: 2800 });
   }
 
   close() {
@@ -414,6 +422,8 @@ export class MinigameHub {
     this.missionStarEl.innerHTML = this.state.stars[id] ? '⭐ <b>1</b>' : '⭐ <b>0</b>';
     this._renderGarage();
     this.setCaption(def.goal, 3200);
+    // v5.1: 카테고리(4대 미니게임) 짧은 음성 안내 — 자막(목표)은 그대로 두고 귀로만 안내
+    { const g = gameDef(def.game); if (g) this._lastVoice = playVoiceKey(CATEGORY_VOICE[g.id], `${g.title}! ${g.desc}`); }
 
     const Cls = MISSION_CLASSES[id];
     const canvas = this.canvas;
@@ -437,6 +447,8 @@ export class MinigameHub {
     this.missionStarEl.classList.toggle('on', !!this.state.stars[this.missionId]);
     this.missionStarEl.innerHTML = this.state.stars[this.missionId] ? '⭐ <b>1</b>' : '⭐ <b>0</b>';
     this.setCaption(missionDef(this.missionId).goal, 2600);
+    // v5.1: “좋아요! 다시 한 번 해 봐요!” 짧은 격려 음성
+    this._lastVoice = playVoiceKey('mg_retry', '좋아요! 다시 한 번 해 봐요!');
     if (this.mission.onVehicleChange) this.mission.onVehicleChange(this.getVehicle());
   }
 
@@ -549,7 +561,19 @@ export class MinigameHub {
     };
     sfx('tada');
     playCelebrateMp3();
-    this.say(message || '우와! 해냈어요!', { force: true, ms: 3200 });
+    // v5.1: 짧고 밝은 한국어 칭찬 음성 MP3 (완료 1 ↔ 완료 2 번갈아) + 자막은 미션별 메시지 그대로
+    this._completeVoiceCount++;
+    const vkey = this._completeVoiceCount % 2 === 1 ? 'mg_complete_1' : 'mg_complete_2';
+    const vres = this.say(message || '우와! 해냈어요!', { force: true, ms: 3200, voiceKey: vkey });
+    this._lastVoice = vres;
+    // 19/19 마지막 미션을 처음 해냈으면 잠시 뒤 황금 왕관 축하 음성
+    if (first && starTotal(this.state) >= MISSION_TOTAL) {
+      if (this._crownVoiceTimer) clearTimeout(this._crownVoiceTimer);
+      this._crownVoiceTimer = setTimeout(() => {
+        this._crownVoiceTimer = null;
+        this._lastVoice = playVoiceKey('mg_crown', '와! 열아홉 개 미션을 모두 해냈어요! 황금 왕관을 받았어요!');
+      }, 3200);
+    }
     this.missionStarEl.classList.add('on');
     this.missionStarEl.innerHTML = '⭐ <b>1</b>';
     if (this.completeTimer) clearTimeout(this.completeTimer);
@@ -572,6 +596,13 @@ export class MinigameHub {
     }
     this.completeEl.classList.add('show');
     this.completeEl.setAttribute('aria-hidden', 'false');
+    // v5.1: 19/19 완주 순간 완료 카드에 황금 왕관 한 줄
+    let crownEl = this.completeEl.querySelector('#mg-complete-crown');
+    if (starTotal(this.state) >= MISSION_TOTAL) {
+      if (!crownEl) { crownEl = document.createElement('div'); crownEl.id = 'mg-complete-crown'; crownEl.className = 'mg-complete-crown'; this.completeEl.querySelector('.mg-complete-card').insertBefore(crownEl, this.completeEl.querySelector('.mg-complete-btns')); }
+      crownEl.textContent = '👑 미션 19개 모두 완료! 황금 왕관 획득!';
+      crownEl.style.display = '';
+    } else if (crownEl) { crownEl.style.display = 'none'; }
   }
   hideComplete() {
     if (this.completeTimer) { clearTimeout(this.completeTimer); this.completeTimer = null; }
@@ -596,6 +627,7 @@ export class MinigameHub {
       vehicle: this.currentVehicle,
       buttons: this.buttons.map((b) => ({ act: b.act, label: b.label })),
       caption: this.lastCaption,
+      lastVoice: this._lastVoice,
       completeShown: this.completeEl.classList.contains('show'),
       lastComplete: this.lastComplete,
       meta: cloneMeta(this.state),
@@ -613,6 +645,7 @@ export class MinigameHub {
     this._disposeMission();
     this.hideComplete();
     if (this.captionTimer) clearTimeout(this.captionTimer);
+    if (this._crownVoiceTimer) { clearTimeout(this._crownVoiceTimer); this._crownVoiceTimer = null; }
     stopVoice();
     try { this.root.remove(); } catch (_) { /* noop */ }
   }

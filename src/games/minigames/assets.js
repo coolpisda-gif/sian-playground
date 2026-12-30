@@ -1,7 +1,9 @@
 // v5.0 미니게임 공통 에셋 로더 — assets/minigames(신규 8장) + assets/renewal-25d(기존 43장 재사용, 읽기 전용)
-import { MINIGAME_ASSET_DIR, ISLAND_ASSET_DIR } from './data.js';
+// v5.1.0: assets/v51 의 2.5D 투명 WebP(2D 도형 소품 대체)도 함께 불러 v51_* 키로 제공
+import { MINIGAME_ASSET_DIR, ISLAND_ASSET_DIR, V51_ASSET_DIR } from './data.js';
 
 const MG_NAMES = ['veh_fire', 'veh_tow', 'veh_excavator', 'veh_dump', 'veh_crane', 'baby_dino', 'fossil_skeleton', 'dino_house'];
+const V51_NAMES = ['lamp', 'playground', 'safety_fence', 'house_orange', 'house_blue', 'house_base', 'house_wall', 'house_roof'];
 const ISLAND_NAMES = [
   'car_f34', 'car_r34', 'car_front', 'car_rear', 'car_side',
   'bldg_hospital', 'bldg_garage', 'bldg_fire', 'bldg_lab',
@@ -34,6 +36,9 @@ export function loadMinigameAssets() {
     }
     for (const n of ISLAND_NAMES) {
       jobs.push(loadImage(ISLAND_ASSET_DIR + n + '.webp').then((img) => { if (img) out['isl_' + n] = img; }));
+    }
+    for (const n of V51_NAMES) {
+      jobs.push(loadImage(V51_ASSET_DIR + n + '.webp').then((img) => { if (img) out['v51_' + n] = img; }));
     }
     await Promise.all(jobs);
     cache = { images: out, count: Object.keys(out).length };

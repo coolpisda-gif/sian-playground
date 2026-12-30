@@ -1,6 +1,6 @@
 // 시안이의 꼬마 놀이터 — Service Worker (자동 생성: scripts/build_sw.py)
 // 완전 오프라인: 모든 HTML/CSS/JS/이미지/음성을 미리 캐시하고 캐시 우선으로 응답합니다.
-const VERSION = 'vfac08f7271';
+const VERSION = 'v263e80e807';
 const CACHE_NAME = 'sian-playground-' + VERSION;
 const PRECACHE = [
   "./",
@@ -258,6 +258,26 @@ const PRECACHE = [
   "./assets/renewal-25d/tree_palm.webp",
   "./assets/renewal-25d/tree_sakura.webp",
   "./assets/renewal-25d/waterfall.webp",
+  "./assets/v51/bridge_west.webp",
+  "./assets/v51/easel.webp",
+  "./assets/v51/house_base.webp",
+  "./assets/v51/house_blue.webp",
+  "./assets/v51/house_orange.webp",
+  "./assets/v51/house_roof.webp",
+  "./assets/v51/house_wall.webp",
+  "./assets/v51/lamp.webp",
+  "./assets/v51/playground.webp",
+  "./assets/v51/safety_fence.webp",
+  "./assets/v51/voice/mg_cat_build.mp3",
+  "./assets/v51/voice/mg_cat_explore.mp3",
+  "./assets/v51/voice/mg_cat_rescue.mp3",
+  "./assets/v51/voice/mg_cat_versus.mp3",
+  "./assets/v51/voice/mg_complete_1.mp3",
+  "./assets/v51/voice/mg_complete_2.mp3",
+  "./assets/v51/voice/mg_crown.mp3",
+  "./assets/v51/voice/mg_exhibit.mp3",
+  "./assets/v51/voice/mg_hub_enter.mp3",
+  "./assets/v51/voice/mg_retry.mp3",
   "./css/app.css",
   "./manifest.json",
   "./src/core/audio.js",

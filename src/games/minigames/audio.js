@@ -1,11 +1,15 @@
 // v5.0 미니게임 공통 소리·음성 — 기존 MP3(assets/audio) 재사용 + speechSynthesis ko-KR 폴백 + 간단한 효과음(WebAudio)
+// v5.1.0: 만 3세 친화 짧은 한국어 안내 MP3(assets/v51/voice/, 모노 32kbps) 추가.
+//   - 자동재생 제한(play() 거부) · 파일 없음/오프라인(onerror) · speechSynthesis 없음 모두 조용히 안전 폴백(오류·콘솔 경고 없음).
 const AUDIO_DIR = './assets/audio/';
+const VOICE_DIR = './assets/v51/voice/';
 
 let audioCtx = null;
 let muted = false;
 let currentVoice = null;
 let currentAudio = null;
 let lastSpeakAt = 0;
+let lastVoiceInfo = null;
 
 export function setMinigameMuted(m) { muted = !!m; if (muted) { stopVoice(); } }
 export function isMinigameMuted() { return muted; }
@@ -51,13 +55,54 @@ function speakSynth(text) {
   }
 }
 
-// 음성 안내: mp3Key 가 있으면 기존 MP3 재생, 없으면 ko-KR TTS. 화면 자막은 호출한 쪽(hub)이 함께 표시합니다.
+export function getLastVoiceInfo() { return lastVoiceInfo; }
+
+// v5.1: 짧은 안내 MP3 재생 — 실패(자동재생 제한·오프라인·파일 없음)하면 조용히 TTS 폴백
+export function playVoiceKey(key, fallbackText = '') {
+  if (muted || !key) return { spoken: false, source: muted ? 'muted' : 'none' };
+  try {
+    if (!currentAudio) {
+      currentAudio = new Audio();
+      currentAudio.preload = 'auto';
+      currentAudio.setAttribute('playsinline', '');
+    }
+    const el = currentAudio;
+    el.__vKey = key;
+    el.onerror = () => {
+      if (el.__vKey !== key) return;
+      lastVoiceInfo = { key, source: 'fallback-error', spoken: false };
+      if (fallbackText) { const r = speakSynth(fallbackText); lastVoiceInfo = Object.assign({ key, fallback: r }, lastVoiceInfo); }
+    };
+    el.src = VOICE_DIR + key + '.mp3';
+    try { el.currentTime = 0; } catch (_) { /* noop */ }
+    const res = { spoken: true, source: 'mp3', key };
+    lastVoiceInfo = res;
+    const p = el.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => { /* 재생 시작 */ }).catch(() => {
+        if (el.__vKey !== key) return;
+        // 자동재생 제한 등 → 부드러운 TTS 폴백 (텍스트 없으면 조용히 넘어감)
+        lastVoiceInfo = { key, source: 'fallback-blocked', spoken: false };
+        if (fallbackText) { const r = speakSynth(fallbackText); lastVoiceInfo = Object.assign({ key, fallback: r }, lastVoiceInfo); }
+      });
+    }
+    return res;
+  } catch (err) {
+    lastVoiceInfo = { key, source: 'fallback-throw', spoken: false };
+    if (fallbackText) { const r = speakSynth(fallbackText); return Object.assign({ key, fallback: r }, lastVoiceInfo); }
+    return lastVoiceInfo;
+  }
+}
+
+// 음성 안내: voiceKey(새 짧은 안내 MP3) → mp3Key(기존 MP3) → ko-KR TTS 순서로 시도.
+// 화면 자막은 호출한 쪽(hub)이 함께 표시합니다.
 export function sayVoice(text, opts = {}) {
   if (muted) return { spoken: false, source: 'muted' };
   const now = Date.now();
   if (!opts.force && now - lastSpeakAt < 180) return { spoken: false, source: 'throttle' };
   lastSpeakAt = now;
   stopVoice();
+  if (opts.voiceKey) return playVoiceKey(opts.voiceKey, text || '');
   if (opts.mp3Key) {
     try {
       if (!currentAudio) { currentAudio = new Audio(); currentAudio.preload = 'auto'; currentAudio.setAttribute('playsinline', ''); }

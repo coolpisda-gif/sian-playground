@@ -11,15 +11,23 @@ import {
   CAR, MAP, worldToMap, obstacleList, zoneFor, ZONES, ZONE_TOTAL, zoneInfo,
   EGGS, EGG_RADIUS, EGG_WOBBLE_TIME, eggFootprints, bridgeDeckCenter,
   INTERACTION, resolveCarPosition, clearanceAt, shapeList,
+  EXHIBIT_SLOTS, EXHIBIT_MAX, EXHIBIT_REACT, EXHIBIT_NEAR_RADIUS, EXHIBIT_TAP_PAD,
 } from './worldData.js';
 // v5.0: 미니게임 완성 결과(공룡 집·새 다리·꾸미기)를 공룡섬에 영구 표시 (읽기 전용, meta.minigames)
-import { normalizeMinigames, ISLAND_HOUSE, ISLAND_BRIDGE, DECOR_PADS } from '../minigames/data.js';
+// v5.1: 미션 19/19 황금 왕관 보상 판정에도 사용
+import { normalizeMinigames, ISLAND_HOUSE, ISLAND_BRIDGE, DECOR_PADS, MISSION_TOTAL, starTotal } from '../minigames/data.js';
 
 const TAU = Math.PI * 2;
 const D2R = Math.PI / 180;
 const ASSET_DIR = './assets/renewal-25d/';
+const V51_DIR = './assets/v51/';
 const CELEBRATE_TIME = 5.6;        // 별 10개 축하 연출 지속(초)
+const PARADE_TIME = 6.8;           // v5.1: 미션 19/19 황금 왕관 퍼레이드 지속(초)
+const EXHIBIT_EASEL_H = 168;       // v5.1: 색칠한 공룡 전시대(이젤) 높이(월드 px)
+const EMPTY_EASEL_SLOT = 2;        // 색칠 데이터가 없을 때 귀여운 안내판을 세울 자리 (광장 남쪽)
 export const DINO_GREET_STYLES = ['neckSway', 'stomp', 'roarBounce', 'airLoop', 'tailSway', 'happyHop', 'spin', 'rapidHop'];
+// v5.1.0: 2D 도형을 대체하는 2.5D 투명 WebP (v4.1 스프라이트 장수(spritesLoaded=42)에는 포함하지 않음)
+export const V51_SPRITE_NAMES = ['lamp', 'playground', 'bridge_west', 'easel'];
 
 // ---------- 공룡 8종 고유 인사 동작 (순수 함수 — 테스트에서도 직접 검증) ----------
 // 반환: { extraY, rot, scaleX, scaleY, shiftX, shiftZ, spinFlip }
@@ -166,9 +174,11 @@ export class AdventureV4Engine {
     this.builtDrawCount = 0;
     // v5.0: 미니게임 영구 구조물 (meta.minigames.built / decor)
     this.mg = normalizeMinigames(opts.meta && opts.meta.minigames);
+    this.missionsDone = starTotal(this.mg);
     this.builtItems = [];
     this.builtGround = [];
     this.setMinigames(this.mg);
+    this._ready = false;
 
     // --- 위치·상태 ---
     const adv = (opts.meta && opts.meta.adventureV4) || {};
@@ -178,6 +188,20 @@ export class AdventureV4Engine {
     this.visitedBuildings = new Set(Array.isArray(adv.visitedBuildings) ? adv.visitedBuildings.filter((id) => BUILDINGS.some((b) => b.id === id)) : []);
     this.hatchedEggs = new Set(Array.isArray(adv.hatchedEggs) ? adv.hatchedEggs.filter((id) => EGGS.some((e) => e.id === id)) : []);
     this.celebrated = !!adv.celebrated;
+    // v5.1: 미션 19/19 황금 왕관 퍼레이드(1회) · 색칠한 공룡 전시대 상태
+    this.crownCelebrated = !!adv.crownCelebrated;
+    this.crown = false;
+    this.paradeT = 0;
+    this.paradeCount = 0;
+    this.lastParade = null;
+    this.exhibits = [];
+    this.exhibitsLoaded = 0;
+    this.exhibitsSet = false;
+    this.exhibitEmpty = true;
+    this.exhibitReacts = 0;
+    this.exhibitNearCount = 0;
+    this.lastExhibit = null;
+    this.exhibitDrawCount = 0;
     this.hornTone = adv.hornTone === 'fanfare' ? 'fanfare' : 'normal';
     let startPos = START;
     if (adv.pos && Number.isFinite(adv.pos.x) && Number.isFinite(adv.pos.z) && Number.isFinite(adv.pos.heading)
@@ -339,6 +363,25 @@ export class AdventureV4Engine {
       else if (k === 'ArrowDown' || k === 's' || k === 'S') this.setDrive('backward', false);
     };
     this._onResize = () => this.resize();
+    // v5.1: 전시대(이젤) 탭 → 기쁨 반응 (캔버스 좌표 → 월드 좌표)
+    this._onCanvasDown = (e) => {
+      if (this.disposed || this.overview || this.paused) return;
+      if (!this.exhibits.length) return;
+      try {
+        const rect = this.canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+        const wx = (sx - this.cssW / 2) / this.zoom + this.cam.x;
+        const wz = (sy - this.cssH / 2) / this.zoom + this.cam.z;
+        for (let i = 0; i < this.exhibits.length; i++) {
+          const ex = this.exhibits[i];
+          if (Math.abs(wx - ex.x) <= EXHIBIT_TAP_PAD && wz >= ex.z - EXHIBIT_EASEL_H - 22 && wz <= ex.z + 20) {
+            this.exhibitReact(i, 'tap');
+            break;
+          }
+        }
+      } catch (_) { /* noop */ }
+    };
+    this.canvas.addEventListener('pointerdown', this._onCanvasDown);
     window.addEventListener('keydown', this._keyDown);
     window.addEventListener('keyup', this._keyUp);
     window.addEventListener('resize', this._onResize);
@@ -349,12 +392,15 @@ export class AdventureV4Engine {
       this.assetsReady = true;
       this.onEvent('ready', { sprites: this.spritesLoaded });
     });
+    this._ready = true;
+    this._evaluateCrown();
     this._startLoop();
   }
 
   // ---------- v5.0: 미니게임 완성 구조물 새로고침 ----------
   setMinigames(raw) {
     this.mg = normalizeMinigames(raw);
+    this.missionsDone = starTotal(this.mg);
     this.builtItems = [];
     this.builtGround = [];
     if (this.mg.built.house) {
@@ -366,7 +412,76 @@ export class AdventureV4Engine {
       if (d.kind === 'flowers') this.builtGround.push({ kind: 'flowers', x: p.x, z: p.z });
       else this.builtItems.push({ kind: 'decor', decorKind: d.kind, x: p.x, z: p.z });
     }
+    if (this._ready) this._evaluateCrown();
     return this.mg;
+  }
+
+  // ---------- v5.1: 미션 19/19 황금 왕관 보상 판정 ----------
+  _evaluateCrown() {
+    const all = this.missionsDone >= MISSION_TOTAL;
+    this.crown = all;
+    if (all && !this.crownCelebrated) {
+      this.crownCelebrated = true;
+      this._startParade();
+      this._saveProgress();
+    }
+    return this.crown;
+  }
+  _startParade() {
+    this.paradeT = PARADE_TIME;
+    this.paradeCount++;
+    this.lastParade = { at: Date.now(), missions: this.missionsDone, total: MISSION_TOTAL, crown: true };
+    for (let i = 0; i < 3; i++) this._spawnFireworkBurst('#ffd23c');
+    for (let i = 0; i < 18; i++) this._spawnCrownParticle();
+    try { this.sound.fanfare(); } catch (_) { /* noop */ }
+    this.onEvent('crown', { missions: this.missionsDone, total: MISSION_TOTAL, crown: true });
+  }
+  _spawnCrownParticle() {
+    this.celebrateParticles.push({
+      type: 'crown', x: Math.random() * this.cssW, y: -30 - Math.random() * 120, vx: (Math.random() - 0.5) * 60, vy: 110 + Math.random() * 110,
+      life: 0, maxLife: 2.6 + Math.random() * 1.4, size: 20 + Math.random() * 16, rot: (Math.random() - 0.5) * 0.6, vr: (Math.random() - 0.5) * 2.4,
+    });
+  }
+
+  // ---------- v5.1: 내가 색칠한 공룡 전시대 ----------
+  // list: [{ id, name, png(dataURL), colors, completedAt }] — GAME 01 IndexedDB dinos 저장본에서 화면이 전달
+  setColoredDinos(list) {
+    const raw = Array.isArray(list) ? list : [];
+    const arr = raw.filter((d) => d && typeof d.png === 'string' && d.png.indexOf('data:image') === 0).slice(0, EXHIBIT_MAX);
+    this.exhibits = arr.map((d, i) => ({
+      ...EXHIBIT_SLOTS[i], dinoId: d.id, name: d.name, png: d.png, img: null, reactT: 0, reactCount: 0, cool: 0, nearSaid: false,
+    }));
+    this.exhibitsLoaded = 0;
+    this.exhibitsSet = true;
+    this.exhibitEmpty = this.exhibits.length === 0;
+    for (const ex of this.exhibits) {
+      try {
+        const img = new Image();
+        img.onload = () => { ex.img = img; this.exhibitsLoaded++; };
+        img.onerror = () => { /* 깨진 그림은 빈 이젤로 표시 */ };
+        img.src = ex.png;
+      } catch (_) { /* noop */ }
+    }
+    return this.exhibits.length;
+  }
+  exhibitReact(idx, reason = 'tap') {
+    if (this.disposed) return null;
+    const ex = this.exhibits[idx];
+    if (!ex) return null;
+    const now = this.time;
+    if (ex.reactT > 0 && now - (ex._lastReactAt || -9) < 0.5) return null;
+    ex._lastReactAt = now;
+    ex.reactT = EXHIBIT_REACT;
+    ex.reactCount++;
+    this.exhibitReacts++;
+    if (reason === 'near') this.exhibitNearCount++;
+    for (let i = 0; i < 6; i++) this._spawnHeart(ex.x + (Math.random() - 0.5) * 46, ex.z - 14, 96 + Math.random() * 46);
+    for (let i = 0; i < 8; i++) this._spawnSpark(ex.x + (Math.random() - 0.5) * 54, ex.z - 60, 50 + Math.random() * 60, ['#ffe066', '#ffb3d1', '#8fe0ff'][i % 3], 9);
+    this.rings.push({ x: ex.x, z: ex.z - 20, y: 20, life: 0, maxLife: 0.6, r0: 20, r1: 120, color: '#ffe066' });
+    try { this.sound.ding(); } catch (_) { /* noop */ }
+    this.lastExhibit = { index: idx, id: ex.dinoId, name: ex.name, reason, count: ex.reactCount, at: Date.now() };
+    this.onEvent('exhibit', { index: idx, id: ex.dinoId, name: ex.name, reason, count: ex.reactCount });
+    return this.lastExhibit;
   }
 
   // ---------- 에셋 로드 ----------
@@ -397,6 +512,11 @@ export class AdventureV4Engine {
       }
     })());
     await Promise.all(jobs);
+    // v5.1.0: 2D 도형 대체 2.5D 투명 WebP (가로등·놀이터·서쪽 다리·전시대 이젤) — spritesLoaded(42) 에는 포함하지 않음
+    await Promise.all(V51_SPRITE_NAMES.map(async (name) => {
+      const img = await loadImage(V51_DIR + name + '.webp');
+      if (img) this.images['v51_' + name] = img;
+    }));
   }
 
   // ---------- 크기/해상도 ----------
@@ -677,6 +797,7 @@ export class AdventureV4Engine {
       visitedBuildings: Array.from(this.visitedBuildings),
       hatchedEggs: Array.from(this.hatchedEggs),
       celebrated: this.celebrated,
+      crownCelebrated: this.crownCelebrated,
       hornTone: this.hornTone,
       pos: { x: +c.x.toFixed(1), z: +c.z.toFixed(1), heading: +c.heading.toFixed(3) },
     };
@@ -950,6 +1071,26 @@ export class AdventureV4Engine {
 
     // 10-b) 별 10개 축하 연출 (폭죽 + 별비)
     this._updateCelebration(dt);
+    // 10-c) v5.1: 미션 19/19 황금 왕관 퍼레이드
+    if (this.paradeT > 0) {
+      this.paradeT = Math.max(0, this.paradeT - dt);
+      this.paradeBurstT = (this.paradeBurstT || 0) - dt;
+      if (this.paradeBurstT <= 0) {
+        this.paradeBurstT = 0.34;
+        this._spawnFireworkBurst('#ffd23c');
+        this._spawnCrownParticle();
+      }
+    }
+    // 10-d) v5.1: 색칠한 공룡 전시대 — 다가가면 기쁨 반응 (탭은 캔버스 pointerdown)
+    for (let i = 0; i < this.exhibits.length; i++) {
+      const ex = this.exhibits[i];
+      if (ex.reactT > 0) ex.reactT = Math.max(0, ex.reactT - dt);
+      if (ex.cool > 0) ex.cool = Math.max(0, ex.cool - dt);
+      if (c.onGround && ex.cool <= 0 && Math.hypot(c.x - ex.x, c.z - ex.z) < EXHIBIT_NEAR_RADIUS) {
+        ex.cool = 5.5;
+        this.exhibitReact(i, 'near');
+      }
+    }
 
     // 11) 카메라 (부드러운 추적 + 이동 방향 살짝 앞서)
     this._updateCamera(dt, true);
@@ -1079,12 +1220,12 @@ export class AdventureV4Engine {
     this._saveProgress();
     this.onEvent('celebrate', { count: this.collected.size, total: STAR_TOTAL, praise: this.lastCelebrate.praise, voice: './assets/audio/celebrate.mp3', voicePlayed: this.celebrateVoicePlayed });
   }
-  _spawnFireworkBurst() {
+  _spawnFireworkBurst(forceColor) {
     const w = this.cssW, h = this.cssH;
     const colors = ['#ff6b6b', '#ffd23f', '#6bd4ff', '#8ee06b', '#d39bff', '#ff9bc8', '#fff3a0', '#7fffd4'];
     const cx = w * (0.14 + Math.random() * 0.72), cy = h * (0.12 + Math.random() * 0.55);
     const n = 26 + Math.floor(Math.random() * 10);
-    const col = colors[Math.floor(Math.random() * colors.length)];
+    const col = forceColor || colors[Math.floor(Math.random() * colors.length)];
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU + Math.random() * 0.2;
       const sp = 120 + Math.random() * 180;
@@ -1120,6 +1261,7 @@ export class AdventureV4Engine {
       p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.type === 'fw') { p.vy += 190 * dt; p.vx *= (1 - dt * 0.9); p.vy *= (1 - dt * 0.4); }
       else if (p.type === 'rainstar') { p.rot += (p.vr || 2) * dt; }
+      else if (p.type === 'crown') { p.vy += 26 * dt; p.rot += (p.vr || 1.2) * dt; p.x += Math.sin(p.life * 3 + p.rot) * 24 * dt; }
     }
   }
 
@@ -1274,6 +1416,14 @@ export class AdventureV4Engine {
       for (const d of this.dinos) {
         if (d.x > vx0 - 300 && d.x < vx1 + 300 && d.z > vz0 - 100 && d.z < vz1 + 460) items.push({ kind: 'dino', ref: d, sortY: d.z });
       }
+      // v5.1: 내가 색칠한 공룡 전시대 (이젤 + 색칠 그림 + 이름 리본) — 색칠 데이터가 없으면 귀여운 안내 이젤 1개
+      for (const ex of this.exhibits) {
+        if (ex.x > vx0 - 160 && ex.x < vx1 + 160 && ex.z > vz0 - 40 && ex.z < vz1 + 300) items.push({ kind: 'exhibit', ref: ex, sortY: ex.z });
+      }
+      if (this.exhibitEmpty) {
+        const ex = EXHIBIT_SLOTS[EMPTY_EASEL_SLOT];
+        if (ex.x > vx0 - 160 && ex.x < vx1 + 160 && ex.z > vz0 - 40 && ex.z < vz1 + 300) items.push({ kind: 'exhibitEmpty', ref: ex, sortY: ex.z });
+      }
       // 탐험차 — 스프라이트 발밑(바닥) 앵커 c.z + CAR.sortAnchor 기준
       const c = this.car;
       if (c.x > vx0 - 120 && c.x < vx1 + 120 && c.z > vz0 - 160 && c.z < vz1 + 120) items.push({ kind: 'car', ref: c, sortY: c.z + CAR.sortAnchor });
@@ -1289,6 +1439,8 @@ export class AdventureV4Engine {
         else if (it.kind === 'star') this._drawStar(ctx, it.ref);
         else if (it.kind === 'dino') this._drawDino(ctx, it.ref);
         else if (it.kind === 'built') this._drawBuilt(ctx, it.ref);
+        else if (it.kind === 'exhibit') this._drawExhibit(ctx, it.ref);
+        else if (it.kind === 'exhibitEmpty') this._drawExhibitEmpty(ctx, it.ref);
         else if (it.kind === 'car') this._drawCar(ctx, it.ref);
       }
       // 건물 이름표 (가장 위 레이어, 반투명) — 전체 보기(overview)에서는 이름표를 그리지 않음
@@ -1384,9 +1536,16 @@ export class AdventureV4Engine {
       const k = PROP_KINDS.bridge;
       this._drawSprite(ctx, this.images.bridge, bridge.x, bridge.z, k.h, { rot: bridge.rot || 0 });
     }
-    // v5.0: 미니게임 B-4 완성 새 다리 (강 중류 · 통행 가능)
+    // v5.0: 미니게임 B-4 완성 새 다리 (서쪽 강 · 통행 가능)
+    // v5.1: 강을 남북으로 가로지르는 전용 정면 2.5D 다리(bridge_west.webp)를 상판 중심(deckZ)에 맞춰 그림.
+    //       (기존에는 가로 3/4 아치 스프라이트를 82° 돌려 사다리처럼 보였음 — 스프라이트가 없으면 기존 방식 폴백)
     if (this.mg && this.mg.built.bridge) {
-      this._drawSprite(ctx, this.images.bridge, ISLAND_BRIDGE.x, ISLAND_BRIDGE.z, ISLAND_BRIDGE.h, { rot: ISLAND_BRIDGE.rot });
+      const westBridge = this.images.v51_bridge_west;
+      if (westBridge) {
+        this._drawSpriteCentered(ctx, westBridge, ISLAND_BRIDGE.x, ISLAND_BRIDGE.deckZ != null ? ISLAND_BRIDGE.deckZ : ISLAND_BRIDGE.z, ISLAND_BRIDGE.h);
+      } else {
+        this._drawSprite(ctx, this.images.bridge, ISLAND_BRIDGE.x, ISLAND_BRIDGE.z, ISLAND_BRIDGE.h, { rot: ISLAND_BRIDGE.rot });
+      }
     }
     // v5.0: 미니게임 B-5 꾸미기 꽃 (지면 장식 레이어)
     for (const dg of (this.builtGround || [])) {
@@ -1504,8 +1663,10 @@ export class AdventureV4Engine {
         if (b.kind === 'house') { rx = 100; rz = 32; a = 0.5; }
         else if (b.decorKind === 'tree') { rx = 60; rz = 20; a = 0.42; }
         else if (b.decorKind === 'lamp') { rx = 26; rz = 10; a = 0.36; }
-        else if (b.decorKind === 'playground') { rx = 106; rz = 26; a = 0.36; }
+        else if (b.decorKind === 'playground') { rx = 96; rz = 24; a = 0.36; }
         else continue;
+      } else if (it.kind === 'exhibit' || it.kind === 'exhibitEmpty') {
+        const ex = it.ref; x = ex.x; z = ex.z - 2; rx = 44; rz = 12; a = 0.42;
       } else continue;
       ctx.globalAlpha = a;
       ctx.drawImage(this.shadowSprite, x - rx, z - rz, rx * 2, rz * 2);
@@ -1523,6 +1684,20 @@ export class AdventureV4Engine {
     ctx.scale((o.flip ? -1 : 1) * (o.scaleX || 1), o.scaleY || 1);
     if (o.alpha != null) ctx.globalAlpha = o.alpha;
     ctx.drawImage(img, -w / 2, -h, w, h);
+    ctx.restore();
+  }
+
+  // v5.1: (x, zCenter) 중심으로 그리는 스프라이트 (다리처럼 발밑이 아닌 중앙 기준)
+  _drawSpriteCentered(ctx, img, x, zCenter, h, o = {}) {
+    if (!img) return;
+    const ratio = img.naturalWidth / img.naturalHeight;
+    const w = h * ratio;
+    ctx.save();
+    ctx.translate(x, zCenter + (o.shiftY || 0));
+    if (o.rot) ctx.rotate(o.rot);
+    ctx.scale((o.flip ? -1 : 1) * (o.scaleX || 1), o.scaleY || 1);
+    if (o.alpha != null) ctx.globalAlpha = o.alpha;
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
     ctx.restore();
   }
 
@@ -1583,10 +1758,121 @@ export class AdventureV4Engine {
       const sway = Math.sin(this.time * 1.3 + b.x * 0.012 + b.z * 0.01) * 0.014;
       this._drawSprite(ctx, this.images.tree_green, b.x, b.z, 158, { rot: sway });
     } else if (k === 'lamp') {
-      this._drawIslandLamp(ctx, b.x, b.z);
+      // v5.1: 2.5D 투명 WebP 가로등 (없으면 기존 도형 폴백)
+      const limg = this.images.v51_lamp;
+      if (limg) {
+        const h = 186;
+        this._drawSprite(ctx, limg, b.x, b.z, h);
+        const glow = ctx.createRadialGradient(b.x, b.z - h * 0.86, 3, b.x, b.z - h * 0.86, 62);
+        glow.addColorStop(0, `rgba(255,240,150,${0.42 + Math.sin(this.time * 2.2) * 0.1})`);
+        glow.addColorStop(1, 'rgba(255,240,150,0)');
+        ctx.save(); ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(b.x, b.z - h * 0.86, 62, 0, TAU); ctx.fill(); ctx.restore();
+      } else this._drawIslandLamp(ctx, b.x, b.z);
     } else if (k === 'playground') {
-      this._drawIslandPlayground(ctx, b.x, b.z);
+      // v5.1: 2.5D 투명 WebP 미끄럼틀+그네 놀이터 (없으면 기존 도형 폴백)
+      const pimg = this.images.v51_playground;
+      if (pimg) this._drawSprite(ctx, pimg, b.x, b.z, 192);
+      else this._drawIslandPlayground(ctx, b.x, b.z);
     }
+  }
+
+  // ---------- v5.1: 내가 색칠한 공룡 전시대 (이젤 + 색칠 그림 + 이름 리본) ----------
+  _drawExhibit(ctx, ex) {
+    this.exhibitDrawCount = (this.exhibitDrawCount || 0) + 1;
+    const t = this.time;
+    const elapsed = EXHIBIT_REACT - ex.reactT;
+    const reacting = ex.reactT > 0 ? Math.min(1, ex.reactT / EXHIBIT_REACT) : 0;
+    const hop = reacting > 0 ? Math.abs(Math.sin(elapsed * 9.5)) * 13 * Math.min(1, reacting * 1.6) : 0;
+    const sway = Math.sin(t * 1.5 + ex.x * 0.012) * 0.018;
+    const H = EXHIBIT_EASEL_H;
+    const img = this.images.v51_easel;
+    const x = ex.x, z = ex.z;
+    const near = Math.hypot(this.car.x - x, this.car.z - z) < 190;
+    if (img) {
+      this._drawSprite(ctx, img, x, z, H, { rot: sway, extraY: hop });
+      if (ex.img) {
+        const w = H * (img.naturalWidth / img.naturalHeight);
+        const top = z - hop - H;
+        const bx = x, by = top + H * 0.455;
+        const bw = w * 0.68, bh = H * 0.575;
+        const sc = Math.min(bw / ex.img.naturalWidth, bh / ex.img.naturalHeight);
+        const dw = ex.img.naturalWidth * sc, dh = ex.img.naturalHeight * sc;
+        ctx.save();
+        ctx.translate(bx, by); ctx.rotate(sway);
+        ctx.drawImage(ex.img, -dw / 2, -dh / 2, dw, dh);
+        ctx.restore();
+      }
+    } else {
+      // 이젤 이미지가 없을 때의 최소 대체(둥근 나무 액자 + 그림)
+      ctx.save();
+      ctx.translate(x, z - hop); ctx.rotate(sway);
+      roundRectPath(ctx, -58, -H + 4, 116, 150, 14); ctx.fillStyle = '#c98a4a'; ctx.fill();
+      roundRectPath(ctx, -46, -H + 16, 92, 126, 10); ctx.fillStyle = '#fff6e2'; ctx.fill();
+      if (ex.img) { const s = Math.min(84 / ex.img.naturalWidth, 118 / ex.img.naturalHeight); ctx.drawImage(ex.img, -ex.img.naturalWidth * s / 2, -H + 79 - ex.img.naturalHeight * s / 2, ex.img.naturalWidth * s, ex.img.naturalHeight * s); }
+      ctx.fillStyle = '#a8692e'; roundRectPath(ctx, -40, -22, 14, 28, 5); ctx.fill(); roundRectPath(ctx, 26, -22, 14, 28, 5); ctx.fill();
+      ctx.restore();
+    }
+    // 이름 배너 — 기쁨 반응 중이거나 차가 가까이 오면 보여 줌 (v4.1 공룡 말풍선 카운터와 분리된 전시대 전용 배너)
+    if (reacting > 0 || near) {
+      const label = `🎨 ${ex.name || '내가 칠한 공룡'}`;
+      this._drawExhibitBubble(ctx, x, z - H - 18 - hop, label, '#ffb86b');
+    }
+    // 반짝이(기쁨 반응)
+    if (reacting > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, reacting * 1.4);
+      ctx.fillStyle = '#fff3a0';
+      for (const [dx, dy, rr] of [[-42, -H * 0.55, 5], [44, -H * 0.72, 4], [18, -H * 0.98, 4.5], [-22, -H * 0.9, 3.4]]) {
+        ctx.beginPath(); ctx.arc(x + dx, z - hop + dy + Math.sin(t * 6 + dx) * 4, rr, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 색칠 데이터가 없을 때: "색칠나라에서 칠해 봐요!" 귀여운 안내 이젤
+  _drawExhibitEmpty(ctx, slot) {
+    this.exhibitDrawCount = (this.exhibitDrawCount || 0) + 1;
+    const t = this.time;
+    const H = EXHIBIT_EASEL_H;
+    const img = this.images.v51_easel;
+    const x = slot.x, z = slot.z;
+    const sway = Math.sin(t * 1.5 + x * 0.012) * 0.018;
+    if (img) this._drawSprite(ctx, img, x, z, H, { rot: sway });
+    else {
+      ctx.save(); ctx.translate(x, z); roundRectPath(ctx, -58, -H + 4, 116, 150, 14); ctx.fillStyle = '#c98a4a'; ctx.fill();
+      roundRectPath(ctx, -46, -H + 16, 92, 126, 10); ctx.fillStyle = '#fff6e2'; ctx.fill();
+      ctx.fillStyle = '#a8692e'; roundRectPath(ctx, -40, -22, 14, 28, 5); ctx.fill(); roundRectPath(ctx, 26, -22, 14, 28, 5); ctx.fill(); ctx.restore();
+    }
+    // 빈 캔버스 위 귀여운 안내 글씨
+    ctx.save();
+    ctx.font = '900 19px "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const lines = ['색칠나라에서', '칠해 봐요!']; // 두 줄 손글씨 느낌
+    ctx.fillStyle = '#c96a2e';
+    lines.forEach((ln, i) => ctx.fillText(ln, x, z - H * 0.58 + i * 26));
+    ctx.font = '900 26px sans-serif'; ctx.fillText('🎨', x, z - H * 0.80);
+    ctx.restore();
+    this._drawExhibitBubble(ctx, x, z - H - 18, '내가 칠한 공룡 전시대', '#ffd28a');
+  }
+
+  // v5.1: 전시대 전용 이름 배너(둥근 말풍선 모양) — 공룡 인사 말풍선 통계(lastBubbleText 등)를 건드리지 않음
+  _drawExhibitBubble(ctx, x, y, text, tint = '#ffb86b') {
+    ctx.save();
+    ctx.font = '900 18px "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(text).width + 26;
+    const h = 34;
+    const by = y - h + Math.sin(this.time * 4) * 1.6;
+    ctx.globalAlpha = 0.95;
+    roundRectPath(ctx, x - w / 2, by - h / 2, w, h, 17);
+    ctx.fillStyle = '#fffdf6'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = tint; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 7, by + h / 2 - 1); ctx.lineTo(x + 7, by + h / 2 - 1); ctx.lineTo(x, by + h / 2 + 10); ctx.closePath();
+    ctx.fillStyle = '#fffdf6'; ctx.fill();
+    ctx.strokeStyle = tint; ctx.lineWidth = 2.8; ctx.beginPath(); ctx.moveTo(x - 7, by + h / 2 - 1); ctx.lineTo(x, by + h / 2 + 10); ctx.lineTo(x + 7, by + h / 2 - 1); ctx.stroke();
+    ctx.fillStyle = '#4a2f18'; ctx.fillText(text, x, by + 1);
+    ctx.restore();
   }
   _drawIslandLamp(ctx, x, z) {
     const h = 178, t = this.time;
@@ -1816,6 +2102,74 @@ export class AdventureV4Engine {
     // 살짝 기우는 주행 자세 (부드러운 조향 보간값 반영)
     const tilt = clamp((c.yawRate + this.steerX * 0.25) * 0.05 * Math.min(1, Math.abs(c.speed) / 150), -0.1, 0.1) * (c.speed >= 0 ? 1 : -1);
     this._drawSprite(ctx, img, c.x, c.z + CAR.sortAnchor, H, { flip: pick.flip, rot: tilt, extraY: air, scaleY: 1 + Math.min(0.08, Math.max(0, c.speed) / 4200) });
+    // v5.1: 달성 축하 효과 — 미션 19/19 황금 왕관 · 별 10개 황금 별 깃발 · 반짝이
+    const roofY = c.z + CAR.sortAnchor - air - H * 0.92;
+    const crowned = this.crown || this.celebrated;
+    if (this.crown) {
+      const bob = Math.sin(this.time * 3.0) * 2.4;
+      this._drawCrown(ctx, c.x + Math.sin(this.time * 2.3) * 2, roofY - 4 + bob, 54);
+    }
+    if (this.collected.size >= STAR_TOTAL) {
+      this._drawStarFlag(ctx, c.x + 42, roofY + 30, 62 * (pick.flip ? -1 : 1));
+    }
+    if (crowned || this.paradeT > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.55 + 0.35 * Math.sin(this.time * 6);
+      ctx.fillStyle = '#fff3a0';
+      for (const [dx, dy, rr] of [[-52, 10, 4], [54, -8, 3.2], [-24, -46, 3.4], [30, -52, 4.2]]) {
+        ctx.beginPath(); ctx.arc(c.x + dx, roofY + dy + Math.sin(this.time * 5 + dx) * 4, rr, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // v5.1: 황금 왕관 (미션 19/19 보상 — 자동차 지붕 위 + 퍼레이드 파티클)
+  _drawCrown(ctx, x, y, size, rot = 0, alpha = 1) {
+    const s = size / 44;
+    ctx.save();
+    ctx.translate(x, y);
+    if (rot) ctx.rotate(rot);
+    ctx.scale(s, s);
+    ctx.globalAlpha = alpha;
+    ctx.lineJoin = 'round';
+    // 광채
+    const glow = ctx.createRadialGradient(0, -4, 2, 0, -4, 34);
+    glow.addColorStop(0, 'rgba(255,232,120,0.55)'); glow.addColorStop(1, 'rgba(255,232,120,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, -4, 34, 0, TAU); ctx.fill();
+    // 왕관 몸통(둥근 3봉우리)
+    ctx.beginPath();
+    ctx.moveTo(-19, 10); ctx.lineTo(-22, -8); ctx.lineTo(-11, 2); ctx.lineTo(-1, -15); ctx.lineTo(11, 2); ctx.lineTo(22, -8); ctx.lineTo(19, 10);
+    ctx.quadraticCurveTo(0, 15, -19, 10); ctx.closePath();
+    const g = ctx.createLinearGradient(0, -16, 0, 14);
+    g.addColorStop(0, '#fff6b0'); g.addColorStop(0.5, '#ffd23c'); g.addColorStop(1, '#f09b12');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 2.6; ctx.strokeStyle = '#fffbe0'; ctx.stroke();
+    // 보석
+    for (const [jx, jy, col] of [[-12, 6, '#ff6b8b'], [0, 8, '#5ac8ff'], [12, 6, '#7ee08a']]) {
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(jx, jy, 2.7, 0, TAU); ctx.fill();
+    }
+    // 봉우리 꼭지
+    ctx.fillStyle = '#fff6b0';
+    for (const [tx, ty] of [[-22, -9], [-1, -16], [22, -9]]) { ctx.beginPath(); ctx.arc(tx, ty, 2.6, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  }
+
+  // v5.1: 별 10개 달성 — 자동차 위 작은 황금 별 깃발
+  _drawStarFlag(ctx, x, y, h) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = '#a8692e'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, h * 0.45); ctx.lineTo(0, -h * 0.25); ctx.stroke();
+    const fx = h * 0.16, fy = -h * 0.18;
+    ctx.fillStyle = '#ffd23c'; ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 === 0 ? 12 : 5.4, a = -Math.PI / 2 + i * Math.PI / 5;
+      const px = fx + Math.cos(a) * rr, py = fy + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
   }
 
   _drawLabel(ctx, x, y, text) {
@@ -1957,6 +2311,8 @@ export class AdventureV4Engine {
     for (const e of this.eggs) items.push({ kind: 'egg', ref: e, sortY: e.z });
     for (const s of this.stars) if (!s.collected) items.push({ kind: 'star', ref: s, sortY: s.z });
     for (const d of this.dinos) items.push({ kind: 'dino', ref: d, sortY: d.z });
+    for (const ex of this.exhibits) items.push({ kind: 'exhibit', ref: ex, sortY: ex.z });
+    if (this.exhibitEmpty) items.push({ kind: 'exhibitEmpty', ref: EXHIBIT_SLOTS[EMPTY_EASEL_SLOT], sortY: EXHIBIT_SLOTS[EMPTY_EASEL_SLOT].z });
     items.sort((a, b) => a.sortY - b.sortY);
     for (const it of items) {
       if (it.kind === 'building') this._drawBuilding(ctx, it.ref);
@@ -1965,6 +2321,8 @@ export class AdventureV4Engine {
       else if (it.kind === 'star') this._drawStar(ctx, it.ref);
       else if (it.kind === 'dino') this._drawDino(ctx, it.ref);
       else if (it.kind === 'built') this._drawBuilt(ctx, it.ref);
+      else if (it.kind === 'exhibit') this._drawExhibit(ctx, it.ref);
+      else if (it.kind === 'exhibitEmpty') this._drawExhibitEmpty(ctx, it.ref);
     }
     // 차
     this._drawCar(ctx, this.car);
@@ -2101,6 +2459,10 @@ export class AdventureV4Engine {
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 - k * 0.4), 0, TAU); ctx.fill();
         ctx.globalAlpha = Math.max(0, a * 0.35);
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 2.4, 0, TAU); ctx.fill();
+      } else if (p.type === 'crown') {
+        // v5.1: 황금 왕관 퍼레이드 — 화면에 내려오는 작은 왕관
+        ctx.globalAlpha = Math.max(0, a);
+        this._drawCrown(ctx, p.x, p.y, p.size, p.rot || 0, 1);
       } else {
         // 별비 (5각 별)
         ctx.save();
@@ -2268,6 +2630,15 @@ export class AdventureV4Engine {
         items: (this.builtItems || []).map((b) => ({ kind: b.kind, decorKind: b.decorKind || null, x: b.x, z: b.z })),
         ground: (this.builtGround || []).length, drewBuilt: this.builtDrawCount || 0,
       },
+      // ---- v5.1.0: 애니메이션 19/19 황금 왕관 · 색칠한 공룡 전시대 ----
+      missionsDone: this.missionsDone, missionsTotal: MISSION_TOTAL,
+      crown: this.crown, crownCelebrated: this.crownCelebrated, paradeActive: +this.paradeT.toFixed(2), paradeCount: this.paradeCount, lastParade: this.lastParade,
+      exhibit: {
+        count: this.exhibits.length, max: EXHIBIT_MAX, empty: this.exhibitEmpty, set: this.exhibitsSet, loaded: this.exhibitsLoaded,
+        named: this.exhibits.map((e) => ({ id: e.dinoId, name: e.name, x: e.x, z: e.z, reactCount: e.reactCount })),
+        reacts: this.exhibitReacts, nearReacts: this.exhibitNearCount, last: this.lastExhibit, drew: this.exhibitDrawCount || 0,
+      },
+      v51Sprites: V51_SPRITE_NAMES.filter((n) => !!this.images['v51_' + n]),
     };
   }
 
@@ -2275,6 +2646,7 @@ export class AdventureV4Engine {
     if (this.disposed) return;
     this.disposed = true;
     cancelAnimationFrame(this._raf);
+    try { this.canvas.removeEventListener('pointerdown', this._onCanvasDown); } catch (_) { /* noop */ }
     window.removeEventListener('keydown', this._keyDown);
     window.removeEventListener('keyup', this._keyUp);
     window.removeEventListener('resize', this._onResize);

@@ -5,10 +5,13 @@
 //   - 디버그 모드(?debug=1) · 태블릿 가로모드 HUD 여백 미세 조정
 import { playTick } from '../core/audio.js';
 import { AdventureV4Engine, parseDebugFlag } from '../games/adventure-v4/engine.js';
-import { STAR_TOTAL, zoneFor, DINO_DEFS, ZONE_TOTAL, EGGS } from '../games/adventure-v4/worldData.js';
+import { STAR_TOTAL, zoneFor, DINO_DEFS, ZONE_TOTAL, EGGS, EXHIBIT_MAX } from '../games/adventure-v4/worldData.js';
 // v5.0: 4대 미니게임 19미션 허브 (meta.minigames 독립 저장 · 공룡 집/다리/꾸미기 영구 반영)
 import { MinigameHub } from '../games/minigames/hub.js';
-import { gameForZone, gameDef, starTotal, MISSION_TOTAL } from '../games/minigames/data.js';
+import { gameForZone, gameDef, starTotal, MISSION_TOTAL, MISSION_DEFS, GAME_DEFS, missionsOfGame } from '../games/minigames/data.js';
+// v5.1: GAME 01 색칠한 공룡 전시대(IndexedDB dinos) · 짧은 한국어 안내 음성(무료 TTS)
+import { DINOS } from '../data.js';
+import { sayVoice as sayMgVoice, unlockMinigameAudio } from '../games/minigames/audio.js';
 
 const MUTE_KEY = 'sian:adventure-v4-muted';
 const STYLE_ID = 'adv4-style';
@@ -158,6 +161,65 @@ const STYLE_TEXT = `
 .adv4-zone-mission:active { transform: translateY(3px); }
 @media (max-width: 900px) { .adv4-zone-mission { top: 138px; padding: 7px 12px; } }
 
+/* v5.1: 숨겨진 축하 카드가 캔버스 가운데 탭을 막지 않도록 — 보일 때만 포인트 이벤트 받음 */
+.adv4-celebrate-card { pointer-events: none; }
+.adv4-celebrate.show .adv4-celebrate-card { pointer-events: auto; }
+
+/* v5.1: 📖 스티커 도감 버튼 · 팝업 (미션 19 · 별 10 · 알 3 · 색칠 공룡) */
+.adv4-book-chip {
+  background: linear-gradient(180deg, #e7f2ff, #a9d4ff); color: #1f4a7a; border-color: #fff;
+  box-shadow: 0 3px 0 rgba(30, 80, 140, .35), 0 4px 14px rgba(0, 0, 0, .16);
+}
+.adv4-book-chip small { font-size: .82em; font-weight: 900; color: #2f6aa8; margin-left: 2px; }
+.adv4-book-chip:active { transform: translateY(2px); }
+.adv4-book-overlay {
+  position: absolute; inset: 0; z-index: 11; display: flex; align-items: center; justify-content: center;
+  background: rgba(24, 36, 54, .42); opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+.adv4-book-overlay.show { opacity: 1; pointer-events: auto; }
+.adv4-book-card {
+  width: min(1080px, 94vw); max-height: 92vh; overflow: auto; border-radius: 28px; border: 5px solid #fff;
+  background: linear-gradient(180deg, #fffdf4, #e9f6ff); padding: 16px 20px 14px;
+  box-shadow: 0 12px 0 rgba(40, 80, 120, .3), 0 20px 44px rgba(0, 0, 0, .34);
+  font-family: inherit; color: #27435a; box-sizing: border-box;
+}
+.adv4-book-card h3 { margin: 0 0 4px; font-size: clamp(20px, 2vw, 27px); font-weight: 900; text-align: center; color: #2f5c86; }
+.adv4-book-sub { text-align: center; font-size: clamp(12px, 1.1vw, 15px); font-weight: 800; color: #5f7a90; margin-bottom: 8px; }
+.adv4-book-crown {
+  margin: 0 auto 10px; text-align: center; padding: 8px 18px; border-radius: 999px; width: fit-content;
+  background: linear-gradient(180deg, #fff3b8, #ffd23c); border: 3px solid #fff; color: #7a4a00;
+  font-weight: 900; font-size: clamp(14px, 1.3vw, 18px); box-shadow: 0 4px 0 rgba(170, 110, 0, .35);
+}
+.adv4-book-crown.locked { background: linear-gradient(180deg, #eef2f6, #d5dde6); color: #5a7188; box-shadow: none; }
+.adv4-bk-sec { margin-bottom: 10px; }
+.adv4-bk-sec h4 { margin: 6px 0 5px; font-size: clamp(13px, 1.25vw, 17px); font-weight: 900; color: #35587a; display: flex; align-items: center; gap: 8px; }
+.adv4-bk-sec h4 small { font-weight: 800; color: #6d879c; font-size: .85em; }
+.adv4-bk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(114px, 1fr)); gap: 7px; }
+.adv4-bk-grid.stars { grid-template-columns: repeat(10, 1fr); }
+.adv4-bk-grid.eggs { grid-template-columns: repeat(3, 1fr); max-width: 560px; }
+.adv4-bk-grid.colored { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+.adv4-bk-cell {
+  border-radius: 14px; border: 2.5px dashed #b8c9d6; background: rgba(255, 255, 255, .72);
+  padding: 6px 4px 5px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  filter: grayscale(1); opacity: .58; min-height: 56px; justify-content: center;
+}
+.adv4-bk-cell.got { filter: none; opacity: 1; border: 2.5px solid #66c97d; background: #f2fff3; box-shadow: 0 3px 0 rgba(60, 150, 90, .22); }
+.adv4-bk-cell.star.got { border-color: #ffc83c; background: #fffbe2; box-shadow: 0 3px 0 rgba(190, 130, 10, .25); }
+.adv4-bk-cell .c-emoji { font-size: clamp(20px, 1.9vw, 27px); line-height: 1.15; }
+.adv4-bk-cell .c-name { font-size: clamp(10px, .92vw, 12.5px); font-weight: 800; line-height: 1.15; }
+.adv4-bk-cell .c-mark { font-size: clamp(10px, .9vw, 12px); font-weight: 900; color: #3a9a58; }
+.adv4-bk-cell .c-id { font-size: clamp(9px, .8vw, 11px); font-weight: 900; color: #6d8aa3; }
+.adv4-bk-cell img { max-width: 100%; height: 74px; object-fit: contain; display: block; }
+.adv4-bk-empty { text-align: center; font-weight: 800; color: #7a6a4a; background: #fff8e2; border: 2px dashed #e9c97a; border-radius: 16px; padding: 10px; font-size: clamp(13px, 1.15vw, 16px); }
+.adv4-book-btns { display: flex; justify-content: center; gap: 10px; margin-top: 6px; }
+.adv4-book-card button.adv4-bk-close {
+  display: block; border: 3px solid #fff; border-radius: 999px; cursor: pointer; font-family: inherit;
+  font-weight: 900; font-size: clamp(14px, 1.25vw, 17px); padding: 9px 28px; color: #fff;
+  background: linear-gradient(180deg, #6fb7f0, #2f7fc6); box-shadow: 0 5px 0 rgba(20, 70, 130, .45);
+}
+.adv4-book-card button.adv4-bk-close:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(20, 70, 130, .45); }
+.adv4-book-card button.adv4-bk-coloring { background: linear-gradient(180deg, #8de8a0, #2ea85a); box-shadow: 0 5px 0 rgba(20, 100, 50, .45); }
+
 /* 태블릿 가로모드 미세 조정 — 화면 중앙 시야를 가리지 않도록 */
 @media (max-width: 900px) {
   .adv-buttons-left { gap: 8px; left: 10px; bottom: 10px; }
@@ -213,6 +275,7 @@ export async function mountAdventureV4(root, ctx) {
           <button class="adv-chip adv-home" id="adv4-home" type="button" aria-label="홈으로 돌아가기">🏠 홈으로</button>
           <button class="adv-chip adv-return" id="adv4-return" type="button" aria-label="마지막 안전한 곳으로 복귀">↺ 복귀</button>
           <button class="adv-chip adv4-mission-chip" id="adv4-missions" type="button" aria-label="미니게임 미션 허브 열기">🎮 미션 <small id="adv4-missions-stars">⭐ 0/${MISSION_TOTAL}</small></button>
+          <button class="adv-chip adv4-book-chip" id="adv4-book" type="button" aria-label="공룡 탐험 스티커 도감 열기">📖 도감 <small id="adv4-book-count">0/${MISSION_TOTAL + STAR_TOTAL + EGGS.length}</small></button>
           <div class="adv-zone" id="adv4-zone" aria-live="polite"><span id="adv4-zone-emoji">🏘️</span> <b id="adv4-zone-name">공룡 마을 광장</b></div>
           <div class="adv-top-right">
             <div class="adv-chip adv-stars" id="adv4-stars" aria-label="모은 별">⭐ <b id="adv4-star-count">${startStars}</b> / ${STAR_TOTAL}</div>
@@ -262,6 +325,19 @@ export async function mountAdventureV4(root, ctx) {
             <button id="adv4-lab-close" type="button">닫기 ✕</button>
           </div>
         </div>
+
+        <div class="adv4-book-overlay" id="adv4-book-overlay" aria-hidden="true">
+          <div class="adv4-book-card" role="dialog" aria-label="공룡 탐험 스티커 도감">
+            <h3>📖 공룡 탐험 스티커 도감</h3>
+            <div class="adv4-book-sub" id="adv4-book-sub"></div>
+            <div class="adv4-book-crown locked" id="adv4-book-crown"></div>
+            <div id="adv4-book-body"></div>
+            <div class="adv4-book-btns">
+              <button id="adv4-book-coloring" class="adv4-bk-close adv4-bk-coloring" type="button">🎨 색칠나라 가기</button>
+              <button id="adv4-book-close" class="adv4-bk-close" type="button">닫기 ✕</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>`;
 
@@ -284,6 +360,26 @@ export async function mountAdventureV4(root, ctx) {
   const labOverlayEl = $('#adv4-lab-overlay');
   const stickersEl = $('#adv4-stickers');
   const labStatsEl = $('#adv4-lab-stats');
+  // v5.1: 스티커 도감 버튼 · 팝업
+  const bookBtn = $('#adv4-book');
+  const bookCountEl = $('#adv4-book-count');
+  const bookOverlayEl = $('#adv4-book-overlay');
+  const bookSubEl = $('#adv4-book-sub');
+  const bookCrownEl = $('#adv4-book-crown');
+  const bookBodyEl = $('#adv4-book-body');
+
+  // v5.1: GAME 01 공룡 색칠나라에서 완성한 색칠 공룡(IndexedDB dinos 저장본) → 공룡섬 전시대
+  const dinoKo = {};
+  for (const d of DINOS) dinoKo[d.id] = d.ko;
+  let coloredDinos = [];
+  try {
+    const recs = (await ctx.storage.getAllDinos()) || {};
+    coloredDinos = Object.values(recs)
+      .filter((r) => r && r.completed && typeof r.completedPng === 'string' && r.completedPng.indexOf('data:image') === 0)
+      .sort((a, b) => (Number(b.completedAt) || 0) - (Number(a.completedAt) || 0))
+      .slice(0, EXHIBIT_MAX)
+      .map((r) => ({ id: r.id, name: dinoKo[r.id] || r.id, png: r.completedPng, colors: Array.isArray(r.colors) ? r.colors : [], completedAt: Number(r.completedAt) || 0 }));
+  } catch (err) { coloredDinos = []; }
 
   const timers = new Set();
   const later = (fn, ms) => {
@@ -331,10 +427,25 @@ export async function mountAdventureV4(root, ctx) {
     labOverlayEl.classList.remove('show');
     labOverlayEl.setAttribute('aria-hidden', 'true');
   };
+  // v5.1: 축하 오버레이 문구 — 별 10개 / 미션 19개 황금 왕관 두 가지
+  const CELEB_TEXT = {
+    stars: { emoji: '🎉✨🌟⭐✨', h2: '별 10개를 모두 모았어!', p: '시안아, 정말 멋지게 해냈어! 🎉' },
+    crown: { emoji: '👑✨🎉👑✨', h2: '황금 왕관을 받았어요!', p: '시안아, 미션 19개를 모두 해냈어! 정말 대단해! 👑' },
+  };
+  const setCelebrateText = (kind) => {
+    const t = CELEB_TEXT[kind] || CELEB_TEXT.stars;
+    const em = celebrateEl.querySelector('.adv4-celebrate-emoji');
+    const h2 = celebrateEl.querySelector('.adv4-celebrate-card h2');
+    const p = celebrateEl.querySelector('.adv4-celebrate-card p');
+    if (em) em.textContent = t.emoji;
+    if (h2) h2.textContent = t.h2;
+    if (p) p.textContent = t.p;
+  };
   const showCelebrateOverlay = () => {
     closeLabBoard();
     hideGreet();
     toastEl.classList.remove('show');
+    setCelebrateText('stars');
     celebrateEl.classList.add('show');
     celebrateEl.setAttribute('aria-hidden', 'false');
     if (celebrateHideTimer) { clearTimeout(celebrateHideTimer); timers.delete(celebrateHideTimer); }
@@ -343,6 +454,85 @@ export async function mountAdventureV4(root, ctx) {
       celebrateEl.setAttribute('aria-hidden', 'true');
     }, 6000);
   };
+  // v5.1: 미션 19/19 황금 왕관 퍼레이드 축하 오버레이 + 음성
+  function showCrownReward() {
+    closeLabBoard();
+    hideGreet();
+    toastEl.classList.remove('show');
+    setCelebrateText('crown');
+    celebrateEl.classList.add('show');
+    celebrateEl.setAttribute('aria-hidden', 'false');
+    if (celebrateHideTimer) { clearTimeout(celebrateHideTimer); timers.delete(celebrateHideTimer); }
+    celebrateHideTimer = later(() => {
+      celebrateEl.classList.remove('show');
+      celebrateEl.setAttribute('aria-hidden', 'true');
+      setCelebrateText('stars');
+    }, 6800);
+    if (engine && !engine.muted) {
+      try { sayMgVoice('와! 열아홉 개 미션을 모두 해냈어요! 황금 왕관을 받았어요!', { voiceKey: 'mg_crown', force: true }); } catch (_) { /* noop */ }
+    }
+  }
+
+  // ========== v5.1: 공룡 탐험 스티커 도감 (미션 19 · 별 10 · 알 3 · 색칠 공룡) ==========
+  let bookShown = false;
+  const escHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function renderBook() {
+    if (!engine) return;
+    const st = engine.getState();
+    const mg = hub ? hub.state : { stars: {} };
+    const starsDone = Object.keys((mg && mg.stars) || {}).length;
+    const starSet = new Set(st.collectedStars || []);
+    const hatched = new Set(st.hatchedEggs || []);
+    const missionSecs = GAME_DEFS.map((g) => {
+      const list = missionsOfGame(g.id);
+      const done = list.filter((m) => mg.stars && mg.stars[m.id]).length;
+      const cells = list.map((m) => {
+        const got = !!(mg.stars && mg.stars[m.id]);
+        return `<div class="adv4-bk-cell${got ? ' got' : ''}" data-mission="${m.id}">
+          <span class="c-id">${m.id}</span>
+          <span class="c-emoji" aria-hidden="true">${got ? m.emoji : '❔'}</span>
+          <span class="c-name">${escHtml(m.short)}</span>
+          <span class="c-mark">${got ? '⭐ 완성!' : '아직 ···'}</span>
+        </div>`;
+      }).join('');
+      return `<div class="adv4-bk-sec" data-game="${g.id}">
+        <h4>${g.emoji} ${escHtml(g.title)} <small>⭐ ${done}/${list.length}</small></h4>
+        <div class="adv4-bk-grid">${cells}</div>
+      </div>`;
+    }).join('');
+    const starCells = Array.from({ length: STAR_TOTAL }, (_, i) => i + 1).map((n) => {
+      const got = starSet.has(n);
+      return `<div class="adv4-bk-cell star${got ? ' got' : ''}" data-star="${n}"><span class="c-emoji">${got ? '⭐' : '☆'}</span><span class="c-mark">${got ? '모았어요!' : '···'}</span></div>`;
+    }).join('');
+    const eggCells = EGGS.map((e) => {
+      const got = hatched.has(e.id);
+      return `<div class="adv4-bk-cell${got ? ' got' : ''}" data-egg="${e.id}"><span class="c-emoji">${got ? e.emoji : '🥚'}</span><span class="c-name">${escHtml(got ? e.baby : '숨은 알')}</span><span class="c-mark">${got ? '톡! 깼어요' : '···'}</span></div>`;
+    }).join('');
+    const coloredCells = coloredDinos.length
+      ? `<div class="adv4-bk-grid colored">${coloredDinos.map((d) => `<div class="adv4-bk-cell got" data-colored="${escHtml(d.id)}"><img src="${escHtml(d.png)}" alt="${escHtml(d.name)}" draggable="false"><span class="c-name">🎨 ${escHtml(d.name)}</span></div>`).join('')}</div>`
+      : `<div class="adv4-bk-empty">🎨 아직 색칠한 공룡이 없어요! <b>공룡 색칠나라</b>에서 공룡을 칠하면 이 도감과 공룡섬 전시대에 짠하고 나타나요!</div>`;
+    bookSubEl.textContent = `미션 ${starsDone}/${MISSION_TOTAL} · 별 ${st.starsCollected}/${STAR_TOTAL} · 숨은 알 ${st.eggsHatched}/${EGGS.length} · 색칠한 공룡 ${coloredDinos.length}마리`;
+    if (starsDone >= MISSION_TOTAL) {
+      bookCrownEl.className = 'adv4-book-crown';
+      bookCrownEl.textContent = '👑 황금 왕관 획득! 미션 19개를 모두 해냈어요!';
+    } else {
+      bookCrownEl.className = 'adv4-book-crown locked';
+      bookCrownEl.textContent = `👑 미션 19개를 모두 해내면 황금 왕관을 받아요! (${starsDone}/${MISSION_TOTAL})`;
+    }
+    bookBodyEl.innerHTML = `${missionSecs}
+      <div class="adv4-bk-sec"><h4>⭐ 황금 별 <small>${st.starsCollected}/${STAR_TOTAL}</small></h4><div class="adv4-bk-grid stars">${starCells}</div></div>
+      <div class="adv4-bk-sec"><h4>🥚 숨은 공룡 알 <small>${st.eggsHatched}/${EGGS.length}</small></h4><div class="adv4-bk-grid eggs">${eggCells}</div></div>
+      <div class="adv4-bk-sec"><h4>🎨 내가 색칠한 공룡 <small>${coloredDinos.length}마리</small></h4>${coloredCells}</div>`;
+    if (bookCountEl) bookCountEl.textContent = `${starsDone + st.starsCollected + st.eggsHatched}/${MISSION_TOTAL + STAR_TOTAL + EGGS.length}`;
+  }
+  function openBook() { if (!engine) return; bookShown = true; renderBook(); bookOverlayEl.classList.add('show'); bookOverlayEl.setAttribute('aria-hidden', 'false'); }
+  function closeBook() { bookShown = false; bookOverlayEl.classList.remove('show'); bookOverlayEl.setAttribute('aria-hidden', 'true'); }
+  function updateBookCount() {
+    if (!engine || !hub || !bookCountEl) return;
+    const st = engine.getState();
+    const t = `${starTotal(hub.state) + st.starsCollected + st.eggsHatched}/${MISSION_TOTAL + STAR_TOTAL + EGGS.length}`;
+    if (bookCountEl.textContent !== t) bookCountEl.textContent = t;
+  }
   const hideCelebrateOverlay = () => {
     if (celebrateHideTimer) { clearTimeout(celebrateHideTimer); timers.delete(celebrateHideTimer); celebrateHideTimer = null; }
     celebrateEl.classList.remove('show');
@@ -376,6 +566,7 @@ export async function mountAdventureV4(root, ctx) {
       onOpenChange: (open) => {
         if (open) {
           releaseHoldInputs();
+          closeBook();
           if (engine) { engine.clearInput(); engine.setPaused(true); }
         } else {
           if (engine) {
@@ -383,6 +574,7 @@ export async function mountAdventureV4(root, ctx) {
             engine.setPaused(false);
           }
           updateMissionStarBadge();
+          updateBookCount();
         }
       },
     });
@@ -460,6 +652,18 @@ export async function mountAdventureV4(root, ctx) {
         } else if (type === 'celebrate') {
           starCountEl.textContent = String(data.count);
           showCelebrateOverlay();
+        } else if (type === 'crown') {
+          // v5.1: 미션 19/19 황금 왕관 퍼레이드
+          showCrownReward();
+        } else if (type === 'exhibit') {
+          // v5.1: 색칠한 공룡 전시대 — 탭/근접 시 기쁨 반응 + 이름 배너 + 짧은 음성
+          if (!data) return;
+          if (celebrateEl.classList.contains('show')) return;
+          showGreet(`🎨 내가 칠한 ${data.name}! 정말 멋져요! 💖`);
+          later(() => { if (greetEl.textContent.includes('내가 칠한')) hideGreet(); }, 2700);
+          if (!engine.muted) {
+            try { sayMgVoice(`우와! 시안이가 색칠한 ${data.name}이에요! 정말 멋져요!`, { voiceKey: 'mg_exhibit', force: true }); } catch (_) { /* noop */ }
+          }
         } else if (type === 'zone') {
           showToast(`🗺️ 새 구역 발견: ${data.emoji} ${data.name} (${data.visited}/${data.total})`, 1700);
         }
@@ -474,6 +678,11 @@ export async function mountAdventureV4(root, ctx) {
   if (engine) {
     starCountEl.textContent = String(engine.getState().starsCollected);
     applyMuteUI();
+    // v5.1: GAME 01에서 완성한 색칠 공룡을 공룡섬 광장 전시대에 세워 줍니다 (없으면 귀여운 안내 이젤)
+    engine.setColoredDinos(coloredDinos);
+    // 저장된 19/19가 아직 미축하 상태였다면(예: 허브 완주 직후 화면 열림) 황금 왕관 축하를 띄움
+    if (engine.paradeT > 0 && engine.lastParade) later(showCrownReward, 450);
+    updateBookCount();
 
     // ---- 누르고 있는 동안 움직이는 버튼 (pointerId별 Set + setPointerCapture 멀티터치) ----
     const holdInputs = [];
@@ -571,6 +780,16 @@ export async function mountAdventureV4(root, ctx) {
     $('#adv4-lab-close').addEventListener('click', () => { playTick(); closeLabBoard(); });
     labOverlayEl.addEventListener('click', (e) => { if (e.target === labOverlayEl) closeLabBoard(); });
 
+    // ---- v5.1: 📖 스티커 도감 ----
+    if (bookBtn) bookBtn.addEventListener('click', (e) => { e.preventDefault(); playTick(); if (bookShown) closeBook(); else openBook(); });
+    $('#adv4-book-close').addEventListener('click', (e) => { e.preventDefault(); playTick(); closeBook(); });
+    bookOverlayEl.addEventListener('click', (e) => { if (e.target === bookOverlayEl) closeBook(); });
+    $('#adv4-book-coloring').addEventListener('click', (e) => {
+      e.preventDefault(); playTick();
+      disposeEngine();
+      ctx.navigate('#/select');
+    });
+
     // ---- 복귀 ----
     $('#adv4-return').addEventListener('click', () => {
       playTick();
@@ -621,6 +840,8 @@ export async function mountAdventureV4(root, ctx) {
           zoneMissionBtn.classList.remove('show');
         }
       }
+      updateBookCount();
+      if (bookShown) { /* 도감을 열어 둔 동안에는 수치만 살짝 갱신 */ }
     }, 140);
     stageEl.classList.add('running');
     {
@@ -634,6 +855,7 @@ export async function mountAdventureV4(root, ctx) {
   function disposeEngine() {
     if (hudTimer) { clearInterval(hudTimer); hudTimer = null; }
     clearTimers();
+    closeBook();
     if (hub) { try { hub.destroy(); } catch (_) { /* noop */ } hub = null; }
     if (winUpHandler) {
       window.removeEventListener('pointerup', winUpHandler);

@@ -535,9 +535,15 @@ export class RescueFire extends MissionBase {
     this.cloud(ctx, 200, 130, 1.0, 0.85); this.cloud(ctx, 820, 110, 1.15, 0.8);
     drawHills(ctx, 300, '#8fd96f', '#6cc063');
     this.grassGrad(ctx, 350, '#93da76', '#6abd59');
-    // 작은 마을 풍경 (집·울타리·꽃)
-    const houses = [[420, 470, 150, '#ffd9a0', '#e0705a'], [1120, 460, 150, '#ffe6b8', '#5a9ad8']];
-    for (const [hx, hy, hh, wall, roof] of houses) {
+    // 작은 마을 풍경 (집·울타리·꽃) — v5.1: 2.5D 투명 WebP 집 2채로 교체 (없으면 기존 도형 폴백)
+    const houses = [[420, 470, 150, '#ffd9a0', '#e0705a', 'v51_house_orange'], [1120, 460, 150, '#ffe6b8', '#5a9ad8', 'v51_house_blue']];
+    for (const [hx, hy, hh, wall, roof, imgKey] of houses) {
+      const himg = this.images && this.images[imgKey];
+      if (himg) {
+        this.groundShadow(ctx, hx, hy + 44, 64, 12, 0.2);
+        this.drawImgBottom(ctx, himg, hx, hy + 46, 168);
+        continue;
+      }
       this.rr(ctx, hx - 58, hy - 60, 116, 100, 12, wall, '#b58a5a', 4);
       ctx.fillStyle = roof; ctx.beginPath(); ctx.moveTo(hx - 76, hy - 56); ctx.lineTo(hx, hy - 120); ctx.lineTo(hx + 76, hy - 56); ctx.closePath(); ctx.fill();
       this.rr(ctx, hx - 20, hy - 30, 40, 40, 8, '#8fd0ff', '#7a5a2a', 3);

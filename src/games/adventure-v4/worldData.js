@@ -13,7 +13,7 @@
 //  6) 별 10개 축하 · 건물 4곳 상호작용(interact) · 숨은 공룡 알 3개(EGGS) · 탐험 구역(ZONES)
 //  7) 디버그 모드(debug) · 겹치는 충돌 영역 0 · HUD 여백
 
-export const APP_BUILD = '5.0.0';
+export const APP_BUILD = '5.1.0';
 
 export const WORLD = {
   w: 2400,
@@ -347,6 +347,23 @@ export const INTERACTION = {
   hornBypassCooldown: true,
   hornRingRadius: 260,
 };
+
+// ---------- v5.1: 내가 색칠한 공룡 전시대 자리 (광장 둘레 잔디 띠 6곳) ----------
+// GAME 01 공룡 색칠나라에서 완성한 공룡(IndexedDB dinos 저장본)을 이젤 전시대에 세워 보여 줍니다.
+// 광장(r 175) 바깥 · 순환 도로 안쪽 잔디 띠에 서쪽 → 남쪽 → 남동 → 북동 순으로 배치합니다.
+// (꽃·덤불·꾸미기 자리·도로와 겹치지 않는 자리 — auditExhibits() 로 자동 점검)
+export const EXHIBIT_SLOTS = [
+  { id: 'ex1', x: 975, z: 662, flip: false },    // 광장 서북서
+  { id: 'ex2', x: 985, z: 940, flip: false },    // 광장 서남
+  { id: 'ex3', x: 1152, z: 1091, flip: false },  // 광장 남
+  { id: 'ex4', x: 1248, z: 1091, flip: true },   // 광장 남
+  { id: 'ex5', x: 1358, z: 1045, flip: true },   // 광장 남동
+  { id: 'ex6', x: 1400, z: 672, flip: true },    // 광장 북동
+];
+export const EXHIBIT_MAX = EXHIBIT_SLOTS.length;
+export const EXHIBIT_REACT = 1.6;        // 기쁨 반응 지속(초)
+export const EXHIBIT_NEAR_RADIUS = 118;  // 다가가면 기쁨 반응 하는 반경
+export const EXHIBIT_TAP_PAD = 62;       // 탭 판정 가로 절반
 
 // ---------- 황금 별 10개 (서쪽 숲 탐험 코스) ----------
 export const STARS = [
@@ -776,6 +793,29 @@ export function auditLayout() {
       circles: shapes.filter((s) => s.type === 'circle').length,
     },
   };
+}
+
+// v5.1: 전시대 자리 자동 점검 — 도로·장애물·꾸미기 자리·꽃밭과 겹치지 않는 잔디 띠인지
+// (꾸미기 자리 좌표는 minigames/data.js DECOR_PADS 와 같은 값 — 순환 참조를 피하려 여기서는 좌표만 본다)
+export function auditExhibits() {
+  const shapes = shapeList();
+  const decorPads = [[1120, 952], [1284, 952], [1444, 902], [1002, 870]];
+  const out = [];
+  const problems = [];
+  for (const s of EXHIBIT_SLOTS) {
+    const nr = nearestRoad(s.x, s.z);
+    const gap = nr.dist - nr.half;
+    const cl = clearanceAt(s.x, s.z, shapes).d;
+    const plazaGap = Math.hypot(s.x - PLAZA.x, s.z - PLAZA.z) - PLAZA.r;
+    let padGap = Infinity;
+    for (const p of decorPads) padGap = Math.min(padGap, Math.hypot(s.x - p[0], s.z - p[1]));
+    let flowerGap = Infinity;
+    for (const p of PROPS) if (p.kind === 'flowers' || p.kind === 'bush') flowerGap = Math.min(flowerGap, Math.hypot(s.x - p.x, s.z - p.z));
+    const ok = gap >= 34 && cl >= 24 && padGap >= 70 && flowerGap >= 55 && s.x > 300 && s.x < 1900;
+    out.push({ id: s.id, x: s.x, z: s.z, roadGap: +gap.toFixed(1), clearance: +cl.toFixed(1), plazaGap: +plazaGap.toFixed(1), padGap: +padGap.toFixed(1), flowerGap: +flowerGap.toFixed(1), ok });
+    if (!ok) problems.push(`전시대 ${s.id} 자리가 좁음/겹침 (roadGap=${gap.toFixed(0)} clearance=${cl.toFixed(0)} padGap=${padGap.toFixed(0)} flowerGap=${flowerGap.toFixed(0)})`);
+  }
+  return { ok: problems.length === 0, problems, slots: out };
 }
 
 const R_APPROACH_PAD = 12; // 차가 도로 안쪽 가장자리에 있을 때의 차 중심 위치 오프셋
