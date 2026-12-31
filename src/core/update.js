@@ -6,10 +6,13 @@
 // - 오프라인이면 "인터넷에 연결되면 업데이트할 수 있어요" 안내
 // 색칠 그림·별·도감은 IndexedDB에 있으므로 업데이트(새로고침)로 지워지지 않습니다.
 
-export const APP_VERSION = '5.2.0';
+// v7.0.0: 실주소(v7.0 탐험 최종안 + 레이서 9방향) 배포에 맞춰 APP_VERSION 을 5.2.0 → 7.0.0 으로 올림
+// (5.2.0 이하로 남아 있으면 홈 배지가 옛 버전으로 보이고, 옛 페이지의 cachedApp 비교가 같아져 업데이트를 놓침)
+export const APP_VERSION = '7.0.0';
 export const APP_VERSION_LABEL = 'v' + APP_VERSION;
 
 const UPDATED_FLAG = 'sian:just-updated';
+const AUTO_RELOAD_FLAG = 'sian:auto-updated';
 const SW_CACHE_PREFIX = 'sian-playground-';
 
 let swRegistration = null;
@@ -192,6 +195,32 @@ export async function checkForUpdate({ reload = true } = {}) {
   } finally {
     updating = false;
   }
+}
+
+// v7.0.0: 구버전 화면이 옛 Service Worker 캐시를 들고 있어도 새 코드로 저절로 넘어가게 합니다.
+// - 지금 실행 중인 페이지의 APP_VERSION 과 캐시에 들어 있는 update.js 의 APP_VERSION 이 다르면
+//   (= 새 코드가 이미 캐시에 들어와 있는데 화면만 옛 코드) 한 번만 새로고침합니다.
+// - 새 코드로 새로고침되면 두 값이 같아져 더 이상 새로고침하지 않습니다(무한 새로고침 없음).
+// - sessionStorage 표시로 같은 옛 버전에서 반복 새로고침하지 않습니다.
+let autoReloading = false;
+export async function autoUpdateIfStale() {
+  if (autoReloading || updating) return false;
+  if (!isOnline() || !swSupported()) return false;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
+  try {
+    if (sessionStorage.getItem(AUTO_RELOAD_FLAG) === APP_VERSION) return false;
+  } catch (_) { /* noop */ }
+  let cachedApp = null;
+  try { cachedApp = await getCachedAppVersion(); } catch (_) { cachedApp = null; }
+  if (!cachedApp || cachedApp === APP_VERSION) return false;
+  if (autoReloading || updating) return false;
+  autoReloading = true;
+  try {
+    sessionStorage.setItem(AUTO_RELOAD_FLAG, APP_VERSION);
+    sessionStorage.setItem(UPDATED_FLAG, cachedApp);
+  } catch (_) { /* noop */ }
+  try { location.reload(); } catch (_) { /* noop */ }
+  return true;
 }
 
 // 업데이트 후 새로고침된 페이지에서 한 번만 호출: 방금 업데이트됐으면 true

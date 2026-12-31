@@ -11,6 +11,7 @@ import {
   runUpdateCheck,
   checkForUpdate,
   getSwVersion,
+  autoUpdateIfStale,
 } from './core/update.js';
 import { mountHome } from './screens/home.js';
 import { mountSelect } from './screens/select.js';
@@ -238,9 +239,9 @@ async function boot() {
   await router();
   bedtime.start();
 
-  // 앱으로 돌아올 때 자정/타이머 확인
+  // 앱으로 돌아올 때 자정/타이머 확인 + v7.0.0: 옛 화면이면 새 캐시 코드로 자동 전환
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') bedtime.checkNow();
+    if (document.visibilityState === 'visible') { bedtime.checkNow(); autoUpdateIfStale(); }
   });
 
   // 테스트/디버그용 아주 작은 공개 핸들 (앱 동작에는 영향 없음)
@@ -255,6 +256,7 @@ async function boot() {
     runUpdateCheck,
     checkForUpdate,
     getSwVersion,
+    autoUpdateIfStale,
   };
 
   // 서비스워커(오프라인 캐시) 등록
@@ -264,6 +266,9 @@ async function boot() {
       const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
       setServiceWorkerRegistration(reg);
       reg.addEventListener('updatefound', () => { /* 새 버전은 설치 시 skipWaiting으로 자동 활성화 */ });
+      // v7.0.0: 새 워커가 활성화돼도 옛 화면이 캐시에 남아 있을 수 있으니, 새 코드가 캐시에 들어와 있으면 저절로 새로고침
+      navigator.serviceWorker.addEventListener('controllerchange', () => { autoUpdateIfStale(); });
+      setTimeout(() => { autoUpdateIfStale(); }, 1500);
     } catch (err) {
       console.warn('[sw] 서비스워커 등록 실패 (온라인 상태에서만 동작할 수 있어요)', err && err.message);
     }

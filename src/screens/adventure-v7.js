@@ -28,16 +28,17 @@ const CSS = `
 .adv7-chip.icon { width: clamp(44px, 4.6vw, 58px); padding: 0; justify-content: center; font-size: clamp(22px, 2.3vw, 30px); }
 .adv7-chip small { font-size: .72em; color: #b56a00; font-weight: 900; }
 .adv7-chip.star { background: linear-gradient(180deg, #ffffff, #dceeff); color: #8a5a00; border-color: #fff; }
-.adv7-chip.map-back { background: linear-gradient(180deg, #fff6d8, #ffd98a); color: #7a4400; border-color: #fff; animation: adv7MapPulse 2.2s ease-in-out infinite; }
+.adv7-chip.map-back { display: none; background: linear-gradient(180deg, #fff6d8, #ffd98a); color: #7a4400; border-color: #fff; animation: adv7MapPulse 2.2s ease-in-out infinite; }
+#adv6-book { display: none; }
 @keyframes adv7MapPulse { 0%,100% { box-shadow: 0 4px 0 rgba(150,100,20,.4), 0 0 0 0 rgba(255,200,80,.55); } 50% { box-shadow: 0 4px 0 rgba(150,100,20,.4), 0 0 0 10px rgba(255,200,80,0); } }
-.adv7-zone-pill { position: absolute; left: 50%; transform: translateX(-50%); top: calc(8px + env(safe-area-inset-top, 0px)); height: clamp(46px, 4.8vw, 60px); padding: 0 clamp(18px, 2vw, 30px);
+.adv7-zone-pill { display: none; position: absolute; left: 50%; transform: translateX(-50%); top: calc(8px + env(safe-area-inset-top, 0px)); height: clamp(46px, 4.8vw, 60px); padding: 0 clamp(18px, 2vw, 30px);
   border-radius: 999px; background: rgba(255, 252, 240, .94); border: 4px solid #fff; box-shadow: 0 5px 0 rgba(120, 90, 40, .26), 0 8px 18px rgba(0,0,0,.16);
-  display: inline-flex; align-items: center; gap: 8px; font-weight: 900; font-size: clamp(19px, 2vw, 28px); color: #6a4200; z-index: 30; pointer-events: none; }
+  align-items: center; gap: 8px; font-weight: 900; font-size: clamp(19px, 2vw, 28px); color: #6a4200; z-index: 30; pointer-events: none; }
 .adv7-zone-pill .zp-emoji { font-size: 1.25em; line-height: 1; }
-.adv7-mission-badge { position: absolute; right: 14px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 28; height: clamp(58px, 5.6vw, 76px); padding: 0 clamp(18px, 2vw, 30px);
+.adv7-mission-badge { display: none; position: absolute; right: 14px; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 28; height: clamp(58px, 5.6vw, 76px); padding: 0 clamp(18px, 2vw, 30px);
   border-radius: 999px; border: 5px solid #fff; font-weight: 900; font-size: clamp(18px, 1.9vw, 27px); color: #fff;
   background: linear-gradient(180deg, #ffc36b, #f08a1c); box-shadow: 0 5px 0 rgba(160, 90, 0, .42), 0 8px 18px rgba(0,0,0,.2);
-  display: inline-flex; align-items: center; gap: 10px; animation: adv7BadgePulse 1.8s ease-in-out infinite; }
+  align-items: center; gap: 10px; animation: adv7BadgePulse 1.8s ease-in-out infinite; }
 .adv7-mission-badge .mb-go { font-size: .82em; background: rgba(255,255,255,.96); color: #b05a00; border-radius: 999px; padding: 4px 12px; }
 .adv7-mission-badge .mb-done { font-size: 1em; }
 .adv7-mission-badge:active { transform: translateY(3px); }
@@ -153,6 +154,9 @@ export async function mountAdventureV7(root, ctx) {
   // 저장된 방문/대표미션 복원
   (saved.visited || []).forEach((zid) => { if (V7_ZONES.some((z) => z.id === zid)) engine.visited.add(zid); });
   (saved.zoneMissions || []).forEach((mid) => engine.zoneMissionsDone.add(mid));
+  // v7.0.0: 첫 화면은 무조건 전체 섬 지도 — 에셋을 기다리는 동안에도 구역 전용 HUD(초원 이름표·🗺️ 지도·🏁 대표 미션 배지)가
+  // 잠깐 보이지 않도록 CSS 기본 숨김 + 로딩 전에 지도 모드 HUD 를 먼저 적용합니다.
+  applyModeUI();
 
   // ---------- 구역 대표 미션 오버레이 ----------
   const zoneMissions = new ZoneMissionOverlay({
