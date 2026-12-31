@@ -858,16 +858,8 @@ export class IslandV7Engine {
     vg.addColorStop(0, 'rgba(255,250,235,0)'); vg.addColorStop(1, 'rgba(255,246,220,0.20)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, DW, DH);
 
-    // 1) 현재 가는 길 — 길 위를 흐르는 점선 트레일
+    // 1) v7.0.3: 별도 점선 트레일 제거 — 배경 island_map.webp 에 그려진 실제 흙길 자체를 따라간다
     const mc = this.mapCar;
-    if (mc.driving && mc.route && mc.route.length > 1) {
-      ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(mc.route[0].x, mc.route[0].y);
-      for (let i = 1; i < mc.route.length; i++) ctx.lineTo(mc.route[i].x, mc.route[i].y);
-      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 12; ctx.setLineDash([]); ctx.stroke();
-      ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 6; ctx.setLineDash([14, 12]); ctx.lineDashOffset = -t * 46; ctx.stroke();
-      ctx.setLineDash([]); ctx.restore();
-    }
 
     // 2) 구역 핀 6개 (도착지 핀은 살짝 커지고 별 반짝임)
     for (const z of V7_ZONES) {
@@ -920,27 +912,18 @@ export class IslandV7Engine {
   }
 
   _drawGroundFx(ctx) {
+    // v7.0.3: 별도 점선 트레일 제거 — 차가 구역 배경에 그려진 흙길/모래길 위를 자연스럽게 주행한다
     const t = this.time;
-    if (this.path && this.path.length > 1) {
-      const pts = this.path.map((p) => ({ x: p.x * DW, y: screenYOf(p.y) }));
-      ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 15; ctx.setLineDash([]); ctx.stroke();
-      ctx.strokeStyle = '#ffcf33'; ctx.lineWidth = 8; ctx.setLineDash([20, 15]); ctx.lineDashOffset = -t * 62; ctx.stroke();
-      ctx.setLineDash([]); ctx.restore();
-    }
     if (this.ring) {
+      // 탭 지점 확인 표식 — 점선 없이 깔끔한 실선 원 1개
       const rx = this.ring.x * DW, ry = screenYOf(this.ring.y), s = persp(this.ring.y);
       const fade = !this.path ? Math.max(0, 1 - Math.max(0, this.ring.after - 0.5) / 1.0) : 1;
       if (fade > 0) {
         ctx.save(); ctx.globalAlpha = fade;
-        const pulse = 1 + 0.08 * Math.sin(t * 6);
-        ctx.beginPath(); ctx.ellipse(rx, ry, 44 * s * pulse, 22 * s * pulse, 0, 0, TAU);
-        ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fill();
-        ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.96)'; ctx.stroke();
-        ctx.beginPath(); ctx.ellipse(rx, ry, 27 * s * pulse, 13.5 * s * pulse, 0, 0, TAU);
-        ctx.lineWidth = 5; ctx.strokeStyle = '#ffd23c'; ctx.setLineDash([10, 8]); ctx.lineDashOffset = t * 42; ctx.stroke(); ctx.setLineDash([]);
+        const pulse = 1 + 0.06 * Math.sin(t * 6);
+        ctx.beginPath(); ctx.ellipse(rx, ry, 34 * s * pulse, 17 * s * pulse, 0, 0, TAU);
+        ctx.fillStyle = 'rgba(255,255,255,0.24)'; ctx.fill();
+        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,0.94)'; ctx.stroke();
         ctx.restore();
       }
     }
