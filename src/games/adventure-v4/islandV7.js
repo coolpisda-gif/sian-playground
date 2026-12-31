@@ -68,7 +68,7 @@ export const V7_ZONES = [
     mission: { id: 'Z-waterfall', kind: '협응', title: '물대포 목욕', btn: '목욕!', voice: 'z_waterfall', voiceLine: '물대포로 브라키오를 시원하게 목욕시켜요!', car: 'watertruck', carName: '급수차', vs: '브라키오사우루스', reward: '무지개가 떴어요!' },
   },
   {
-    id: 'beach', name: '해변', emoji: '🏖️', bg: './assets/v6_bg/beach.webp', map: { x: 675, z: 1156 }, start: { x: 0.42, y: 0.78 },
+    id: 'beach', name: '해변', emoji: '🏖️', bg: './assets/v6_bg/beach.webp', map: { x: 540, z: 1140 }, start: { x: 0.42, y: 0.78 },
     dinos: [
       { id: 'plesio', x: 0.74, y: 0.56, flip: true },
       { id: 'ptera', x: 0.52, y: 0.50, flip: false },
@@ -99,22 +99,52 @@ export const V7_ZONES = [
 // ---------- 지도(1280×720 설계 좌표) 핀 · 길 네트워크 ----------
 export function mapPin(z) { return { x: (z.map.x / 2400) * DW, y: (z.map.z / 1600) * DH }; }
 
-export const MAP_NODES = {
-  meadow: [340, 305], meadow_e: [414, 326], center: [468, 374],
-  bridge_s: [550, 300], bridge: [628, 250], fall_s: [628, 196], waterfall: [628, 118],
-  forest_w: [760, 246], fossil_w: [852, 290], fossil: [930, 320],
-  jungle_s: [975, 238], jungle: [1004, 210],
-  beach_n: [420, 442], beach: [360, 520],
-  beach_e: [545, 528], shore: [690, 548], shore2: [858, 548], cave_w: [935, 500], cave: [985, 480],
-  dig_s: [920, 392],
+// 2026-12-31 민호님 빨간 선 표기(IMG_2905) 기준 — 배경 일러스트(island_map.webp)의 실제 흙길·나무다리·모래길 중심선을
+// 촘촘한 웨이포인트로 다시 찍은 경로 체인(설계 px = 1280×720 정규화 좌표 × (1280, 720)).
+//   north  : 초원 핀 → 위쪽 곡선 → 위쪽 아치 나무다리 → 다리 동쪽 끝(폭포 갈림)
+//   wf     : 폭포 갈림 → 폭포 핀(폭포 이름표 뒤로 들어감)
+//   east1  : 위쪽 나무다리 동쪽 끝 → 동쪽 숲길 → 표지판 갈림길
+//   east2  : 표지판 갈림길 → 정글 숲길 → 나무 위 집
+//   jpin   : 정글 갈림길 → 정글 핀(연못가 이름표 뒤로 들어감)
+//   fossil : 표지판 갈림길 → 화석 발굴지
+//   diag   : 위쪽 길 갈림길 → 계곡 대각선 내리막 → 아래쪽 작은 나무다리
+//   meadowS: 초원 핀 → 초원 이름표 뒤 → 남동쪽 흙길 갈림길
+//   se     : 남동쪽 흙길 갈림길 → 아래쪽 작은 나무다리
+//   beach  : 남동쪽 갈림길 → 야자수 옆 흙길 곡선 → 해변 핀(모래 위)
+//   sand   : 아래쪽 나무다리 → 거북이·해변 모래길 → 동굴 입구
+const MAP_CHAINS = {
+  north: [[340, 305], [336, 286], [334, 266], [336, 251], [343, 238], [353, 230], [366, 226], [380, 222], [394, 219], [409, 218], [425, 220], [442, 221], [459, 222], [476, 224], [490, 226], [503, 219], [514, 215], [523, 213], [537, 208], [552, 204], [568, 201], [585, 199], [602, 198], [617, 200], [632, 205]],
+  wf: [[632, 205], [628, 170], [628, 118]],
+  east1: [[632, 205], [643, 211], [654, 217], [666, 222], [680, 224], [694, 222], [707, 217], [720, 210], [733, 202], [747, 195], [762, 190], [778, 187], [793, 189], [806, 193]],
+  east2: [[806, 193], [822, 197], [840, 200], [856, 202], [872, 201], [886, 194], [897, 184], [906, 174], [918, 166], [931, 161], [944, 156], [957, 151], [969, 146], [981, 141], [993, 135], [1003, 129], [1010, 123]],
+  jpin: [[906, 174], [912, 190], [914, 205], [920, 218], [929, 227], [941, 232], [954, 239], [965, 248], [971, 254], [1005, 210]],
+  fossil: [[806, 193], [806, 208], [807, 222], [809, 236], [812, 250], [816, 262], [821, 272], [828, 281], [837, 289], [845, 296], [850, 302], [862, 308], [878, 313], [896, 316], [913, 318], [930, 320]],
+  diag: [[490, 226], [495, 236], [502, 246], [508, 254], [515, 260], [523, 266], [532, 273], [541, 281], [550, 290], [558, 298], [566, 306], [575, 313], [586, 317], [600, 318], [614, 318], [626, 319], [635, 323], [637, 334], [634, 346], [635, 357], [631, 368], [627, 378], [622, 388], [622, 394], [610, 398], [598, 403], [585, 410], [573, 418]],
+  meadowS: [[340, 305], [346, 340], [348, 357], [352, 370], [356, 381], [360, 390], [365, 397], [371, 403]],
+  se: [[371, 403], [384, 408], [398, 413], [412, 418], [428, 421], [445, 423], [462, 424], [479, 425], [496, 426], [512, 425], [527, 423], [540, 420], [552, 417], [562, 416], [573, 418]],
+  beach: [[371, 403], [358, 405], [345, 409], [332, 412], [318, 415], [304, 419], [291, 423], [279, 428], [269, 435], [262, 443], [258, 452], [255, 462], [254, 473], [256, 484], [260, 493], [265, 500], [272, 506], [280, 510], [288, 513]],
+  sand: [[573, 418], [575, 428], [582, 436], [591, 443], [601, 448], [612, 453], [625, 458], [638, 463], [650, 470], [660, 480], [671, 486], [683, 490], [694, 497], [703, 506], [712, 515], [721, 525], [730, 534], [740, 544], [751, 552], [763, 559], [776, 564], [790, 569], [805, 571], [820, 573], [836, 575], [852, 577], [868, 580], [884, 580], [899, 577], [912, 571], [921, 562], [928, 552], [936, 543], [945, 535], [954, 528], [964, 521], [973, 515], [980, 509], [984, 500], [985, 491], [985, 480]],
 };
-export const MAP_EDGES = [
-  ['meadow', 'meadow_e'], ['meadow_e', 'center'], ['center', 'bridge_s'], ['bridge_s', 'bridge'], ['bridge', 'fall_s'], ['fall_s', 'waterfall'],
-  ['bridge', 'forest_w'], ['forest_w', 'fossil_w'], ['fossil_w', 'fossil'], ['fossil_w', 'jungle_s'], ['jungle_s', 'jungle'],
-  ['center', 'beach_n'], ['beach_n', 'beach'], ['center', 'beach_e'], ['beach_e', 'shore'], ['shore', 'shore2'], ['shore2', 'cave_w'], ['cave_w', 'cave'],
-  ['fossil', 'dig_s'], ['dig_s', 'cave_w'],
-];
-export const ZONE_NODE = { meadow: 'meadow', jungle: 'jungle', waterfall: 'waterfall', beach: 'beach', fossil: 'fossil', cave: 'cave' };
+// 체인들의 꼭짓점을 노드로 펼치고(같은 좌표 = 같은 노드 = 갈림길), 이웃한 꼭짓점을 에지로 잇는다.
+export const MAP_NODES = {};
+export const MAP_EDGES = [];
+const _nodeByXY = {};
+for (const chain of Object.values(MAP_CHAINS)) {
+  let prev = null;
+  for (const [x, y] of chain) {
+    const key = x + ',' + y;
+    let id = _nodeByXY[key];
+    if (!id) { id = 'n' + Object.keys(MAP_NODES).length; _nodeByXY[key] = id; MAP_NODES[id] = [x, y]; }
+    if (prev && prev !== id) MAP_EDGES.push([prev, id]);
+    prev = id;
+  }
+}
+export const ZONE_NODE = {
+  meadow: _nodeByXY['340,305'], jungle: _nodeByXY['1005,210'], waterfall: _nodeByXY['628,118'],
+  beach: _nodeByXY['288,513'], fossil: _nodeByXY['930,320'], cave: _nodeByXY['985,480'],
+};
+// 구역 핀 노드는 핀 실제 좌표(소수)와 정확히 일치시킨다 → 경로 끝점 === 핀
+for (const z of V7_ZONES) { const p = mapPin(z); MAP_NODES[ZONE_NODE[z.id]] = [p.x, p.y]; }
 const PINS = {};
 for (const z of V7_ZONES) PINS[z.id] = mapPin(z);
 
@@ -170,8 +200,8 @@ export function catmullRom(points, perSeg = 14) {
 export function mapRouteFor(fromZone, toZone, fromPos = null) {
   const pts = [];
   if (fromPos) {
-    // 현재 차 위치에서 가장 가까운 길 노드 찾기
-    let near = 'center', nd = Infinity;
+    // 현재 차 위치에서 가장 가까운 길 노드 찾기 (촘촘한 웨이포인트 덕에 같은 길 위의 바로 옆 노드가 잡힌다)
+    let near = ZONE_NODE[toZone], nd = Infinity;
     for (const k of Object.keys(MAP_NODES)) { const d = Math.hypot(MAP_NODES[k][0] - fromPos.x, MAP_NODES[k][1] - fromPos.y); if (d < nd) { nd = d; near = k; } }
     pts.push([fromPos.x, fromPos.y]);
     const nodes = mapPathNodes(near, ZONE_NODE[toZone]);
@@ -179,10 +209,10 @@ export function mapRouteFor(fromZone, toZone, fromPos = null) {
     // 시작점-첫 노드가 너무 가깝으면 중복 제거
     if (Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]) < 6) pts.shift();
   } else {
-    const nodes = mapPathNodes(ZONE_NODE[fromZone], ZONE_NODE[toZone]);
+    const nodes = mapPathNodes(ZONE_NODE[fromZone] || ZONE_NODE[toZone], ZONE_NODE[toZone]);
     for (const n of nodes) pts.push(MAP_NODES[n]);
   }
-  return catmullRom(pts, 16);
+  return catmullRom(pts, 8);
 }
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -358,7 +388,8 @@ export class IslandV7Engine {
     const mc = this.mapCar;
     if (mc.driving && mc.to === best.id) return { kind: 'same', zone: best.id };
     const wasDriving = mc.driving;
-    const route = mapRouteFor(mc.from, best.id, wasDriving ? { x: mc.x, y: mc.y } : null);
+    // 이동 중이거나 출발 구역이 비어 있으면(지도 복귀 뒤 등) 현재 차 위치에서 가장 가까운 길 노드로 합류
+    const route = mapRouteFor(mc.from, best.id, (wasDriving || !mc.from) ? { x: mc.x, y: mc.y } : null);
     mc.route = route;
     this._setMapCum(route);
     mc.routeS = 0;
