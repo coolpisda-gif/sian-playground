@@ -177,6 +177,9 @@ export class RacerIllust {
     const curSigned = this.dispLevel * (this.dispSign || sign || 1);
     const targetSigned = level * sign;
     let next = curSigned + (targetSigned - curSigned) * k;
+    // v7.0.3: 목표 레벨에 거의 닿으면 정확히 스냅 — 지수 감쇠로 3.96~3.99 에 머물며 두 포즈가 겹쳐 보이던
+    //         ‘배 밑 잔상 바퀴’ 제거(교차 페이드는 짧게 유지)
+    if (Math.abs(targetSigned - next) < 0.06) next = targetSigned;
     if (Math.abs(next) < 0.02 && level === 0) next = 0;
     this.dispLevel = Math.abs(next);
     if (Math.abs(next) >= 0.02) this.dispSign = Math.sign(next); else this.dispSign = 0;
