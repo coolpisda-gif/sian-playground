@@ -19,7 +19,9 @@ const CAR_BOX_O = 0.90;         // 스프라이트 규격 (prep_v7_assets.py 와
 const CAR_BOX_B = 0.05;
 
 export const DIR_POSES = ['l4', 'l3', 'l2', 'l1', 'rear', 'l1', 'l2', 'l3', 'l4'];
-export const DIR_MIRROR = [true, true, true, true, false, false, false, false, false];
+// v7.0.4: 원본 car_<차>_l1~l4 스프라이트는 차 앞머리가 왼쪽을 향한다(6차종 공통 확인).
+//         → 왼쪽 4단계(0..3)는 원본 그대로, 오른쪽 4단계(5..8)만 좌우 반전.
+export const DIR_MIRROR = [false, false, false, false, false, true, true, true, true];
 export const DIR_LABELS = ['완전좌', '크게좌', '중간좌', '살짝좌', '후면(직진)', '살짝우', '중간우', '크게우', '완전우'];
 export const RACER_CARS = ['sport', 'police', 'fire', 'bulldozer', 'bus', 'dino'];
 export const RACER_POSES = ['rear', 'l1', 'l2', 'l3', 'l4'];
