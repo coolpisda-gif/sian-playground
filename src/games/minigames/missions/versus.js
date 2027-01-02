@@ -165,8 +165,10 @@ export class VersusSpeed extends MissionBase {
     this.groundShadow(ctx, dX, 548, 70, 16, 0.24);
     this.drawImgBottom(ctx, 'isl_dino_trex', dX, 544 - dBounce, 156, { rot: this.dinoWobble, flip: false });
     if (this.dinoX >= this.finishX) this.bubble(ctx, dX - 10, 360, this.v81 ? '같이 축하! 🎉' : (this.winner === 'dino' ? '내가 먼저 왔어! 같이 축하해! 🎉' : '와, 너도 왔구나! 최고! 🎉'), { size: 22, border: '#ffd280' });
-    // 자동차 (아래 레인 — 오른쪽을 향해 달려요: car_f34 원본이 오른쪽 앞머리)
-    this.drawVehicleAt(ctx, this.dispCar, 712, this.vehicle.h);
+    // 자동차 (아래 레인 — 오른쪽을 향해 달려요)
+    // v8.1.1: 기본 차량 car_f34 원본은 앞머리가 왼쪽을 향하므로 v8.1 직접 조작 경로에서만 좌우 반전해 오른쪽으로 달리게 함
+    // (v5.2 롤백 라우트 #/adventure-v4-25d 는 this.v81=false 라 기존 화면 그대로)
+    this.drawVehicleAt(ctx, this.dispCar, 712, this.vehicle.h, { flip: !!this.v81 });
     if (this.v81 && !this.done) {
       // 달리는 방향 큐 >>> (차 앞머리 오른쪽)
       const alpha = this.phase === 'countdown' ? 1 : 0.75;

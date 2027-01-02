@@ -8,8 +8,9 @@
 
 // v8.0.0: 게임성 개선 통합 개발(공룡섬 대표 미션 6종 직접 조작 + 레이서 눈 없는 후면 5방향 부드러운 조향 + 색칠 완성 연출)
 // v8.1.0: 19미션(A-1~D-5) 모두 원터치 자동연출 → 직접 조작(rescue/build/versus/explore) 전환 (v8.0 UX 통일)
-// 배포에 맞춰 APP_VERSION 을 8.0.0 → 8.1.0 으로 올림 (홈 배지·업데이트 판정 통일)
-export const APP_VERSION = '8.1.0';
+// v8.1.1: 눈검수 2건 수정 — C-1 달리기 차량 스프라이트 오른쪽 방향 좌우 반전 · 홈 카드 그림 eager/sync 로딩
+// 배포에 맞춰 APP_VERSION 을 8.1.0 → 8.1.1 로 올림 (홈 배지·업데이트 판정 통일)
+export const APP_VERSION = '8.1.1';
 export const APP_VERSION_LABEL = 'v' + APP_VERSION;
 
 const UPDATED_FLAG = 'sian:just-updated';

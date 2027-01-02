@@ -29,7 +29,7 @@ export async function mountHome(root, ctx) {
       <main class="home-cards" aria-label="놀이 고르기">
         <button class="game-card card-active" id="card-coloring" type="button">
           <div class="card-art">
-            <img src="./assets/cards/card_coloring.webp" alt="공룡이 물감으로 그림을 그리는 모습">
+            <img src="./assets/cards/card_coloring.webp" alt="공룡이 물감으로 그림을 그리는 모습" loading="eager" decoding="sync" fetchpriority="high">
             <span class="card-no">GAME 01</span>
           </div>
           <div class="card-body">
@@ -41,7 +41,7 @@ export async function mountHome(root, ctx) {
 
         <button class="game-card card-active" id="card-car" type="button" aria-label="GAME 02 공룡 자동차 대모험, 놀러 가기">
           <div class="card-art">
-            <img src="./assets/cards/card_car.webp" alt="공룡이 자동차를 타고 길을 달리는 모습">
+            <img src="./assets/cards/card_car.webp" alt="공룡이 자동차를 타고 길을 달리는 모습" loading="eager" decoding="sync" fetchpriority="high">
             <span class="card-no">GAME 02</span>
           </div>
           <div class="card-body">
@@ -53,7 +53,7 @@ export async function mountHome(root, ctx) {
 
         <button class="game-card card-active" id="card-racer" type="button" aria-label="GAME 03 꼬마 자동차 레이서, 놀러 가기">
           <div class="card-art">
-            <img src="./assets/cards/card_racer.webp" alt="공룡이 빨간 경주 자동차를 타고 달리는 모습">
+            <img src="./assets/cards/card_racer.webp" alt="공룡이 빨간 경주 자동차를 타고 달리는 모습" loading="eager" decoding="sync" fetchpriority="high">
             <span class="card-no">GAME 03</span>
           </div>
           <div class="card-body">
