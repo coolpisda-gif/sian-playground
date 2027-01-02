@@ -6,9 +6,9 @@
 // - 오프라인이면 "인터넷에 연결되면 업데이트할 수 있어요" 안내
 // 색칠 그림·별·도감은 IndexedDB에 있으므로 업데이트(새로고침)로 지워지지 않습니다.
 
-// v7.0.0: 실주소(v7.0 탐험 최종안 + 레이서 9방향) 배포에 맞춰 APP_VERSION 을 5.2.0 → 7.0.0 으로 올림
-// (5.2.0 이하로 남아 있으면 홈 배지가 옛 버전으로 보이고, 옛 페이지의 cachedApp 비교가 같아져 업데이트를 놓침)
-export const APP_VERSION = '7.0.0';
+// v8.0.0: 게임성 개선 통합 개발(공룡섬 대표 미션 6종 직접 조작 + 레이서 눈 없는 후면 5방향 부드러운 조향 + 색칠 완성 연출)
+// 배포에 맞춰 APP_VERSION 을 7.0.0 → 8.0.0 으로 올림 (홈 배지·업데이트 판정 통일)
+export const APP_VERSION = '8.0.0';
 export const APP_VERSION_LABEL = 'v' + APP_VERSION;
 
 const UPDATED_FLAG = 'sian:just-updated';

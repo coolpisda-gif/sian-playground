@@ -4,7 +4,7 @@
 //   · 저장은 독립 meta.adventureV7 만 사용(본 경로 v5.2.0·v4 라우트·GLB 2종·v6.4 저장 건드리지 않음)
 import { playTick } from '../core/audio.js';
 import { IslandV7Engine, V7_ZONES, DW, DH, carDirKey } from '../games/adventure-v4/islandV7.js';
-import { ZoneMissionOverlay, ZM_DUR } from '../games/adventure-v4/zoneMissionsV7.js';
+import { ZoneMissionOverlay } from '../games/adventure-v4/zoneMissionsV7.js';
 import { MinigameHub } from '../games/minigames/hub.js';
 import { starTotal, MISSION_TOTAL } from '../games/minigames/data.js';
 import { setMinigameMuted } from '../games/minigames/audio.js';
@@ -66,7 +66,7 @@ const CSS = `
 .adv7-m-kind[data-kind="협응"] { background: #d6f2ff; color: #1f6d9a; }
 .adv7-m-title { font-size: clamp(20px, 2.1vw, 28px); color: #2f5c86; font-weight: 900; }
 .adv7-m-close { margin-left: auto; width: 46px; height: 46px; border-radius: 50%; border: 4px solid #fff; background: linear-gradient(180deg, #ff9b8f, #e04545); color: #fff; font-size: 22px; font-weight: 900; box-shadow: 0 4px 0 rgba(120, 30, 30, .35); }
-#adv7-mission-canvas { width: 100%; aspect-ratio: 16 / 9; max-height: calc(96vh - 190px); display: block; border-radius: 18px; border: 4px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,.16); background: #9fd8b0; }
+#adv7-mission-canvas { width: 100%; aspect-ratio: 16 / 9; max-height: calc(96vh - 190px); display: block; border-radius: 18px; border: 4px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,.16); background: #9fd8b0; touch-action: none; cursor: pointer; }
 .adv7-m-act { display: flex; justify-content: center; padding-top: 2px; }
 .adv7-m-go { min-width: clamp(190px, 22vw, 300px); height: clamp(56px, 5.6vw, 76px); border-radius: 999px; border: 5px solid #fff; font-weight: 900; font-size: clamp(22px, 2.2vw, 32px); color: #fff;
   background: linear-gradient(180deg, #ffb654, #ef7d18); box-shadow: 0 5px 0 rgba(160, 90, 0, .42), 0 8px 18px rgba(0,0,0,.2); }

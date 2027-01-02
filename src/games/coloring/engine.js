@@ -66,6 +66,7 @@ export class ColoringEngine {
     this._gen = 0;
 
     this.undoStack = [];
+    this.redoStack = [];
     this.strokeVisible = false;
     this.drawing = null; // { kind:'brush'|'eraser', pointerId, lastX, lastY, hueBase, dist }
     this.tool = {
@@ -91,6 +92,7 @@ export class ColoringEngine {
       }
     }
     this.undoStack = [];
+    this.redoStack = [];
     this.compose();
   }
 
@@ -134,11 +136,12 @@ export class ColoringEngine {
     c.restore();
   }
 
-  // ---------- 실행 취소 ----------
+  // ---------- 실행 취소 / 다시 하기 (v8.0 redo 추가) ----------
   pushUndo() {
     try {
       this.undoStack.push(this.pctx.getImageData(0, 0, SIZE, SIZE));
       if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+      this.redoStack = [];                 // 새로 그리면 다시 하기 기록은 비운다
     } catch (err) {
       console.warn('[engine] undo 저장 실패', err && err.message);
     }
@@ -148,12 +151,33 @@ export class ColoringEngine {
     return this.undoStack.length > 0;
   }
 
+  canRedo() {
+    return this.redoStack.length > 0;
+  }
+
   undo() {
     if (!this.undoStack.length) return false;
+    try {
+      this.redoStack.push(this.pctx.getImageData(0, 0, SIZE, SIZE));
+      if (this.redoStack.length > MAX_UNDO) this.redoStack.shift();
+    } catch (_) { /* noop */ }
     const snap = this.undoStack.pop();
     this.pctx.putImageData(snap, 0, 0);
     this.compose();
     this.onChange({ type: 'undo' });
+    return true;
+  }
+
+  redo() {
+    if (!this.redoStack.length) return false;
+    try {
+      this.undoStack.push(this.pctx.getImageData(0, 0, SIZE, SIZE));
+      if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+    } catch (_) { /* noop */ }
+    const snap = this.redoStack.pop();
+    this.pctx.putImageData(snap, 0, 0);
+    this.compose();
+    this.onChange({ type: 'redo' });
     return true;
   }
 

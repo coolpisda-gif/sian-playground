@@ -29,6 +29,7 @@ function template(dino) {
         <div class="pt-left">
           <button class="icon-btn pt-back" id="pt-back" type="button" aria-label="공룡 고르기로 돌아가기">← <span class="pt-label">고르기</span></button>
           <button class="pt-btn" id="btn-undo" type="button" disabled title="실행 취소"><span class="pt-ico" aria-hidden="true">↶</span><span class="pt-label">취소</span></button>
+          <button class="pt-btn" id="btn-redo" type="button" disabled title="다시 하기"><span class="pt-ico" aria-hidden="true">↷</span><span class="pt-label">다시</span></button>
           <button class="pt-btn" id="btn-clear" type="button" title="전체 지우기"><span class="pt-ico" aria-hidden="true">🗑️</span><span class="pt-label">지우기</span></button>
         </div>
         <div class="pt-center">
@@ -95,6 +96,7 @@ export async function mountPaint(root, ctx, dinoId) {
   const saveChip = $('#save-chip');
   const hintCard = $('#hint-card');
   const undoBtn = $('#btn-undo');
+  const redoBtn = $('#btn-redo');
 
   let engine = null;
   let record = null;
@@ -167,6 +169,7 @@ export async function mountPaint(root, ctx, dinoId) {
       el.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     undoBtn.disabled = !engine.canUndo();
+    redoBtn.disabled = !engine.canRedo();
   };
 
   const handleChange = (evt) => {
@@ -276,6 +279,15 @@ export async function mountPaint(root, ctx, dinoId) {
     updateToolUI();
   });
 
+  redoBtn.addEventListener('click', () => {
+    if (!engine.redo()) {
+      toast('다시 할 것이 없어요');
+      return;
+    }
+    playTick();
+    updateToolUI();
+  });
+
   $('#btn-clear').addEventListener('click', () => {
     if (!engine.clearAll()) {
       toast('지울 그림이 없어요');
@@ -360,8 +372,11 @@ export async function mountPaint(root, ctx, dinoId) {
       </div>`;
     overlayRoot.appendChild(wrap);
     play('celebrate');
+    // v8.0: 완성하면 공룡이 짧게 춤추고(celebrate-art 바운스) 이름을 들려준다
+    const nameTimer = setTimeout(() => { try { play(dino.voiceName); } catch (_) { /* noop */ } }, 1100);
 
     const close = () => {
+      clearTimeout(nameTimer);
       stop();
       wrap.remove();
       updateToolUI();

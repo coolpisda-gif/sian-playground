@@ -1,10 +1,12 @@
-// GAME 03 v7.0 — 동화풍 일러스트 렌더링 계층 (2D 캔버스 오버레이)
+// GAME 03 v8.0 — 동화풍 일러스트 렌더링 계층 (2D 캔버스 오버레이)
 //   · 기존 RacerEngine(입력·충돌·자이로·터치·코스 진행·별·부스트·점프)은 그대로 두고,
-//     화면에 그려지는 부분만 동화풍 파노라마 + 2.5D 도로 + 9방향 차량 스프라이트로 바꿉니다.
+//     화면에 그려지는 부분만 동화풍 파노라마 + 2.5D 도로 + 후면 5방향 차량 스프라이트로 바꿉니다.
 //   · 파노라마: 코스별 1600×900 일러스트를 좌우 미러 타일(이음매 0%)로 스크롤.
 //   · 도로: track.js 의 roadCenter(s) 곡선을 원근 투영해 이음매 없이 이어지는 2.5D 띠 + 연석/점선/길가 나무·표지판.
-//   · 차량: assets/v7_racer/car_<car>_<pose>.webp 5포즈(후면 1 + 조향 4단계) → 반대쪽 4단계는 좌우 반전 = 9방향.
-//           조향값에 따라 9단계 선택(히스테리시스 + 짧은 기울기 보간)으로 깜빡임 없음.
+//   · v8.0 차량: 꼼꼼이(Muse)가 만든 눈 없는 뒤쪽 5방향 시트(raw/v8/muse_rear_sheet.webp)를 포즈별로 분리한
+//           assets/v8_racer/car_<car>_<pose>.webp (l2·l1·rear·r1·r2, 6차종 = 30장).
+//           조향값을 연속 보간해 인접한 두 포즈를 짧게 교차 페이드 + 기울기/회전/전단을 연속 적용 → 끊김 없는 좌우 회전.
+//           좌회전(<)은 왼쪽 포즈(l1·l2), 우회전(>)은 오른쪽 포즈(r1·r2) — 좌우 반전 미러 없음.
 import { LENGTH, HALF_WIDTH, MAX_LAT, STAR_COUNT, roadCenter } from './track.js';
 import { THEMES } from './data.js';
 
@@ -18,35 +20,31 @@ const CAR_OPQ_H = 222;          // 차 불투명 높이(설계 px) — 화면 �
 const CAR_BOX_O = 0.90;         // 스프라이트 규격 (prep_v7_assets.py 와 일치)
 const CAR_BOX_B = 0.05;
 
-export const DIR_POSES = ['l4', 'l3', 'l2', 'l1', 'rear', 'l1', 'l2', 'l3', 'l4'];
-// v7.0.4: 원본 car_<차>_l1~l4 스프라이트는 차 앞머리가 왼쪽을 향한다(6차종 공통 확인).
-//         → 왼쪽 4단계(0..3)는 원본 그대로, 오른쪽 4단계(5..8)만 좌우 반전.
-export const DIR_MIRROR = [false, false, false, false, false, true, true, true, true];
-export const DIR_LABELS = ['완전좌', '크게좌', '중간좌', '살짝좌', '후면(직진)', '살짝우', '중간우', '크게우', '완전우'];
+// v8.0: 눈 없는 뒤쪽 5포즈 (시트 왼쪽 → 오른쪽: 좌2 · 좌1 · 정면 · 우1 · 우2)
+export const RACER_POSES = ['l2', 'l1', 'rear', 'r1', 'r2'];
+export const DIR_POSES = RACER_POSES;
+export const POSE_POS = [-2, -1, 0, 1, 2];    // 각 포즈의 연속 조향 위치(단위: 포즈 간격)
+export const DIR_LABELS = ['크게좌', '살짝좌', '후면(직진)', '살짝우', '크게우'];
 export const RACER_CARS = ['sport', 'police', 'fire', 'bulldozer', 'bus', 'dino'];
-export const RACER_POSES = ['rear', 'l1', 'l2', 'l3', 'l4'];
 export const RACER_PANOS = ['park', 'beach', 'dino', 'city', 'snow', 'rainbow'];
+export const RACER_SPRITE_DIR = './assets/v8_racer/';
+const STEER_DEAD = 0.04;
 
-// 조향 |steer| → 좌/우 4단계 경계(올라갈 때 기준). 내려갈 때는 0.05 낮은 값에서 내려감(히스테리시스).
-const LEVEL_UP = [0.14, 0.42, 0.68, 0.90];
-const HYST = 0.05;
-
-// 조향값(-1..1)과 이전 방향 인덱스(0..8) → 새 방향 인덱스(0..8). 순수 함수(테스트용).
-export function steerDirIndex(steer, prevIdx = 4) {
+// 조향값(-1..1) → 5포즈 가중치(합 1). 연속·순수 함수(테스트용).
+//   |steer| 0.04 이하는 정면(rear)만, 0.56 부근에서 살짝좌/우 100%, 1.0 에서 크게좌/우 100%.
+//   인접한 두 포즈 사이를 선형 교차 페이드해 중간 각도를 부드럽게 잇는다.
+export function poseBlend(steer) {
   const s = Math.max(-1, Math.min(1, Number(steer) || 0));
   const a = Math.abs(s);
-  const prevSign = prevIdx === 4 ? 0 : (prevIdx < 4 ? -1 : 1);
-  const prevLevel = prevIdx === 4 ? 0 : Math.abs(prevIdx - 4);
-  if (a < 0.06) return 4;
-  let sign = prevSign === 0 ? Math.sign(s) : prevSign;
-  if (prevSign !== 0 && s * prevSign < -0.06) sign = -prevSign;
-  const same = sign === prevSign;
-  let lv = same ? prevLevel : 0;
-  // 올라꼈 때: 경계 + 히스테리시스 / 내려꼈 때: 경계 - 히스테리시스
-  while (lv < 4 && a > LEVEL_UP[lv] + (same && lv >= prevLevel ? HYST : 0)) lv++;
-  while (lv > 0 && a < LEVEL_UP[lv - 1] - (same && lv <= prevLevel ? HYST : 0)) lv--;
-  if (lv === 0) return 4;
-  return sign < 0 ? 4 - lv : 4 + lv;
+  const mag = a <= STEER_DEAD ? 0 : Math.min(1, (a - STEER_DEAD) / (1 - STEER_DEAD));
+  const p = Math.sign(s) * mag * 2;             // -2..2
+  const w = [0, 0, 0, 0, 0];
+  if (p <= -2) { w[0] = 1; return w; }
+  if (p >= 2) { w[4] = 1; return w; }
+  const lo = Math.floor(p), frac = p - lo;
+  w[lo + 2] = 1 - frac;
+  w[lo + 3] = frac;
+  return w;
 }
 
 const COURSE_PAL = {
@@ -92,9 +90,11 @@ export class RacerIllust {
     this.time = 0;
     this.lastTs = 0;
     this.dpr = 1; this.cssW = ILL_DW; this.cssH = ILL_DH; this.scale = 1; this.ox = 0; this.oy = 0;
-    this.dirIndex = 4;      // 0..8 (기본 후면)
-    this.targetIndex = 4;
-    this.dispLevel = 0;     // 0..4 연속 레벨(짧은 기울기 보간)
+    this.dirIndex = 2;      // 0..4 (2 = 후면/정면)
+    this.targetIndex = 2;
+    this.visSteer = 0;      // 부드럽게 필터링된 표시 조향값(-1..1)
+    this.poseW = [0, 0, 1, 0, 0];   // 5포즈 교차 페이드 가중치
+    this.dispLevel = 0;     // |연속 포즈 위치| (0..2)
     this.dispSign = 0;
     this.steerShown = 0;
     this.theme = THEMES[this.courseId] || THEMES.park;
@@ -122,7 +122,7 @@ export class RacerIllust {
 
   async load() {
     const jobs = [loadImg(`./assets/v7_racer/pano_${this.courseId}.webp`).then((im) => { this.pano = im; })];
-    for (const p of RACER_POSES) jobs.push(loadImg(`./assets/v7_racer/car_${this.carId}_${p}.webp`).then((im) => { if (im) this.sprites[p] = im; }));
+    for (const p of RACER_POSES) jobs.push(loadImg(`${RACER_SPRITE_DIR}car_${this.carId}_${p}.webp`).then((im) => { if (im) this.sprites[p] = im; }));
     await Promise.all(jobs);
     this.ready = !!this.pano && RACER_POSES.every((p) => !!this.sprites[p]);
     return this.ready;
@@ -162,29 +162,22 @@ export class RacerIllust {
     try { this.draw(dt); } catch (err) { if (!this._errLogged) { this._errLogged = true; console.warn('[racer.illust] draw error', err); } }
   }
 
-  // ----- 방향(9단계) 선택: 히스테리시스 + 짧은 기울기 보간 -----
+  // ----- v8.0 방향: 연속 조향 보간(5포즈 교차 페이드 + 연속 기울기/회전) -----
   updateDir(dt) {
     const e = this.engine;
     const steer = e && e.state === 'running' ? Math.max(-1, Math.min(1, e.steerSmooth || 0)) : 0;
-    const idx = steerDirIndex(steer, this.dirIndex);
-    this.targetIndex = idx;
-    this.dirIndex = idx;
-    const sign = idx === 4 ? 0 : (idx < 4 ? -1 : 1);
-    const level = Math.abs(idx - 4);
-    // 표시 레벨은 목표를 향해 짧게(약 70ms) 부드럽게 이동 → 스프라이트 교차 페이드
-    const k = 1 - Math.exp(-dt * 14);
-    if (sign !== 0 && this.dispSign === 0) this.dispSign = sign;
-    else if (sign !== 0) this.dispSign = sign;
-    else if (Math.abs(this.dispLevel) < 0.02) this.dispSign = 0;
-    const curSigned = this.dispLevel * (this.dispSign || sign || 1);
-    const targetSigned = level * sign;
-    let next = curSigned + (targetSigned - curSigned) * k;
-    // v7.0.3: 목표 레벨에 거의 닿으면 정확히 스냅 — 지수 감쇠로 3.96~3.99 에 머물며 두 포즈가 겹쳐 보이던
-    //         ‘배 밑 잔상 바퀴’ 제거(교차 페이드는 짧게 유지)
-    if (Math.abs(targetSigned - next) < 0.06) next = targetSigned;
-    if (Math.abs(next) < 0.02 && level === 0) next = 0;
-    this.dispLevel = Math.abs(next);
-    if (Math.abs(next) >= 0.02) this.dispSign = Math.sign(next); else this.dispSign = 0;
+    // 표시 조향값을 한 번 더 부드럽게 필터링(약 70ms) → 포즈 가중치가 연속으로 흐른다
+    const k = 1 - Math.exp(-dt * 15);
+    this.visSteer += (steer - this.visSteer) * k;
+    if (Math.abs(this.visSteer) < 0.004 && Math.abs(steer) < 0.004) this.visSteer = 0;
+    const w = poseBlend(this.visSteer);
+    this.poseW = w;
+    let best = 0;
+    for (let i = 1; i < 5; i++) if (w[i] > w[best]) best = i;
+    this.dirIndex = best; this.targetIndex = best;
+    const p = Math.sign(this.visSteer) * (Math.abs(this.visSteer) <= STEER_DEAD ? 0 : Math.min(1, (Math.abs(this.visSteer) - STEER_DEAD) / (1 - STEER_DEAD)) * 2);
+    this.dispLevel = Math.abs(p);
+    this.dispSign = Math.abs(p) < 0.004 ? 0 : Math.sign(p);
     this.steerShown += (steer - this.steerShown) * Math.min(1, dt * 12);
   }
 
@@ -493,32 +486,27 @@ export class RacerIllust {
     ctx.beginPath(); ctx.ellipse(carX, groundY + 4, 104 * shK, 22 * shK, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
 
-    // 9방향 스프라이트: dispLevel(0..4) 실수 레벨 교차 페이드 + 기울기 보간
-    const disp = this.dispLevel;
-    const sign = this.dispSign;
-    const lo = Math.max(0, Math.min(4, Math.floor(disp)));
-    const hi = Math.max(0, Math.min(4, Math.ceil(disp)));
-    const frac = Math.max(0, Math.min(1, disp - lo));
-    const idxLo = sign < 0 ? 4 - lo : (sign > 0 ? 4 + lo : 4);
-    const idxHi = sign < 0 ? 4 - hi : (sign > 0 ? 4 + hi : 4);
-    const lean = this.steerShown * 0.055;
+    // v8.0 후면 5방향: 연속 조향 가중치로 인접 포즈 교차 페이드 + 연속 기울기(회전·전단·이동)
+    const w = this.poseW, vs = this.visSteer;
+    const lean = vs * 0.055;                       // 조향 방향으로 부드럽게 기운다 (좌< → 왼쪽, 우> → 오른쪽)
+    const shear = -vs * 0.05;
+    const shiftX = vs * 8;
     const opqH = CAR_OPQ_H * (1 + (boost ? 0.04 : 0) + Math.min(0.04, speed / 900));
     const drawH = opqH / CAR_BOX_O;
     const baseY = gy + bob;
-    const drawOne = (idx, alpha) => {
-      const pose = DIR_POSES[idx], mir = DIR_MIRROR[idx];
-      const spr = this.sprites[pose];
-      if (!spr || alpha <= 0.001) return;
+    for (let i = 0; i < 5; i++) {
+      const alpha = w[i];
+      if (alpha <= 0.002) continue;
+      const spr = this.sprites[RACER_POSES[i]];
+      if (!spr) continue;
       const drawW = drawH * (spr.naturalWidth / spr.naturalHeight);
       ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-      ctx.translate(carX, baseY);
+      ctx.translate(carX + shiftX * (i - 2) / 2, baseY);
       ctx.rotate(lean);
-      ctx.scale(mir ? -1 : 1, 1);
+      ctx.transform(1, 0, shear, 1, 0, 0);
       ctx.drawImage(spr, -drawW / 2, -(1 - CAR_BOX_B) * drawH, drawW, drawH);
       ctx.restore();
-    };
-    drawOne(idxLo, 1);
-    if (hi !== lo && frac > 0.01) drawOne(idxHi, frac);
+    }
 
     // 부스트 불꽃/먼지
     if (boost && state === 'running') {
@@ -560,10 +548,12 @@ export class RacerIllust {
     const iLo = this.dirIndex;
     return {
       ready: this.ready, frame: this.frame, carId: this.carId, courseId: this.courseId,
-      panoLoaded: !!this.pano, spritesLoaded: Object.keys(this.sprites).length,
-      dirIndex: iLo, dirPose: DIR_POSES[iLo], dirMirror: DIR_MIRROR[iLo], dirLabel: DIR_LABELS[iLo],
+      panoLoaded: !!this.pano, spritesLoaded: Object.keys(this.sprites).length, poses: RACER_POSES,
+      dirIndex: iLo, dirPose: RACER_POSES[iLo], dirLabel: DIR_LABELS[iLo],
+      poseW: this.poseW.map((v) => +v.toFixed(3)),
       dispLevel: +this.dispLevel.toFixed(3), dispSign: this.dispSign, targetIndex: this.targetIndex,
-      steerShown: +this.steerShown.toFixed(3),
+      visSteer: +this.visSteer.toFixed(3), steerShown: +this.steerShown.toFixed(3),
+      spriteDir: 'assets/v8_racer', spriteFile: `assets/v8_racer/car_${this.carId}_${RACER_POSES[iLo]}.webp`,
       roadsideCount: this.roadside.length,
       panoFile: `assets/v7_racer/pano_${this.courseId}.webp`,
       colorBg: (() => { try { const c = document.querySelector('#racer-canvas'); return !!c; } catch (_) { return false; } })(),
