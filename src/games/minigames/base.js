@@ -63,6 +63,7 @@ export class MissionBase {
 
   // ---------- 공통 getter ----------
   get vehicle() { return this.hub ? this.hub.getVehicle() : null; }
+  get v81() { return !!(this.hub && this.hub.interactive); } // v8.1: 직접 조작 모드(19미션 허브)에서만 참
   get W() { return DW; }
   get H() { return DH; }
 
@@ -108,6 +109,7 @@ export class MissionBase {
   coreButtons(list) {
     const v = this.vehicle;
     const out = list.map((b) => Object.assign({}, b));
+    if (this.v81) return out; // v8.1: 미션 핵심 조작 버튼만 (차고 특수 버튼 숨김 — 아이가 지금 할 일 하나에 집중)
     if (v && v.special && !list.some((b) => b.act === v.special.act)) {
       out.push({ act: 'special', label: v.special.label, emoji: v.special.emoji, tone: 'purple' });
     }
@@ -497,4 +499,47 @@ export class MissionBase {
   easeOut(t) { return easeOut(t); }
   clamp(v, a, b) { return clamp(v, a, b); }
   lerp(a, b, t) { return lerp(a, b, t); }
+
+  // ---------- v8.1 직접 조작 UX 도우미 ----------
+  // 목표 표시: 부드럽게 퍼지는 노란 링 + 속 채우기 (아이가 어디를 누르/당길지 바로 보이게)
+  goalRing(ctx, x, y, rx, ry, color = '255,236,150') {
+    for (let i = 0; i < 2; i++) {
+      const k = ((this.t * 0.85 + i * 0.5) % 1);
+      const sc = 0.82 + k * 0.34;
+      ctx.save(); ctx.globalAlpha = (1 - k) * 0.85; ctx.strokeStyle = `rgba(${color},0.95)`; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.ellipse(x, y, rx * sc, ry * sc, 0, 0, TAU); ctx.stroke(); ctx.restore();
+    }
+    ctx.save(); ctx.globalAlpha = 0.25 + 0.1 * Math.sin(this.t * 5); ctx.fillStyle = `rgba(${color},0.45)`;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill(); ctx.restore();
+  }
+  // 2~4글자 도우미 말풍선(알약) + 콕 하는 손가락 (문장 없음)
+  goalTag(ctx, text, x, y, opts = {}) {
+    const size = opts.size || 28;
+    ctx.save();
+    ctx.font = `900 ${size}px "Jua", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif`;
+    const tw = ctx.measureText(text).width + size * 1.1, th = size * 1.6;
+    const bx = Math.max(8, Math.min(DW - tw - 8, x - tw / 2)), by = Math.max(8, y - th);
+    ctx.fillStyle = opts.bg || 'rgba(255,253,240,0.97)'; ctx.strokeStyle = opts.border || '#ffb400'; ctx.lineWidth = 5;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bx, by, tw, th, th / 2); else ctx.rect(bx, by, tw, th); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = opts.color || '#7a4400'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + tw / 2, by + th / 2 + 1);
+    ctx.restore();
+    if (opts.hand !== false) {
+      // 알약 아래에서 콕콕 — 아래쪽 목표물을 가리킵니다
+      const hy = by + th + 12 + Math.abs(Math.sin(this.t * 6)) * 8;
+      this.text(ctx, '👇', x, hy, size * 0.95, '#fff', { stroke: '#e09a00', strokeW: 4 });
+    }
+  }
+  // 오른쪽으로 가는 방향 큐 화살표 3개 (>>>)
+  chevrons(ctx, x, y, s = 30, alpha = 1) {
+    const draw = (cx, a) => {
+      ctx.save(); ctx.globalAlpha = a; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = '#b46500'; ctx.lineWidth = s * 0.42;
+      ctx.beginPath(); ctx.moveTo(cx - s * 0.3, y - s * 0.5); ctx.lineTo(cx + s * 0.25, y); ctx.lineTo(cx - s * 0.3, y + s * 0.5); ctx.stroke();
+      ctx.strokeStyle = '#fff7c8'; ctx.lineWidth = s * 0.24;
+      ctx.beginPath(); ctx.moveTo(cx - s * 0.3, y - s * 0.5); ctx.lineTo(cx + s * 0.25, y); ctx.lineTo(cx - s * 0.3, y + s * 0.5); ctx.stroke();
+      ctx.restore();
+    };
+    for (let i = 0; i < 3; i++) draw(x + i * s * 0.62, alpha * (0.45 + 0.55 * (((this.t * 2.2 + i * 0.3) % 1))));
+  }
 }

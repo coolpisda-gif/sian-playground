@@ -7,7 +7,8 @@ import { loadMinigameAssets } from './assets.js';
 import { sayVoice, playVoiceKey, playMissionVoice, playCelebrateMp3, sfx, unlockMinigameAudio, setMinigameMuted, isMinigameMuted, stopVoice } from './audio.js';
 import { MISSION_CLASSES } from './missions/index.js';
 // v6.3: 19개 미션 원터치 단순화(#/adventure-v6-island 전용 — hub 옵션 oneTouch=true 일 때만 사용, 본 경로 v5.2 는 기존 그대로)
-import { ONETOUCH_CLASSES } from './missions/onetouch.js';
+// v8.1: 옵션 interactive=true — 19미션 직접 조작(rescue/build/versus/explore) 모드 (v5.2 경로 기본값 false 는 기존 그대로)
+import { ONETOUCH_CLASSES, OT_VOICE_DIR } from './missions/onetouch.js';
 
 const STYLE_ID = 'mg-style';
 
@@ -113,6 +114,16 @@ const STYLE_TEXT = `
 /* v6.3: 19개 미션 원터치 모드 — 큰 그림 + 2~4글자 핵심 버튼 1개만 (차고·진행바 숨김 · 버튼 크게) */
 .mg-root.onetouch .mg-garage { display: none !important; }
 .mg-root.onetouch .mg-progress-row { display: none; }
+/* v8.1: 19개 미션 직접 조작 모드 — 차고 숨김 · 큰 둥근 버튼 · 진행 막대 유지(숫자 라벨 숨김) · 2~4글자 자막 */
+.mg-root.v81 .mg-garage { display: none !important; }
+.mg-root.v81 .mg-progress-label { display: none; }
+.mg-root.v81 .mg-progress-track { width: clamp(220px, 26vw, 380px); height: 24px; }
+.mg-root.v81 .mg-actions { padding: 0 24px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); gap: 14px; }
+.mg-root.v81 .mg-act { min-width: clamp(124px, 11vw, 172px); height: clamp(96px, 8.6vw, 118px); border-radius: 32px; font-size: clamp(18px, 1.7vw, 25px); }
+.mg-root.v81 .mg-act .a-emoji { font-size: clamp(32px, 3vw, 46px); }
+.mg-root.v81 .mg-act.big { min-width: clamp(190px, 16vw, 264px); height: clamp(106px, 9.4vw, 130px); border-radius: 999px; }
+.mg-root.v81 .mg-act.big .a-emoji { font-size: clamp(38px, 3.5vw, 54px); }
+.mg-root.v81 .mg-caption { bottom: 176px; font-size: clamp(20px, 2vw, 28px); }
 .mg-root.onetouch .mg-actions { padding: 0 24px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
 .mg-root.onetouch .mg-act.big { min-width: clamp(230px, 25vw, 360px); height: clamp(112px, 11.4vw, 156px); border-radius: 999px; flex-direction: row; gap: 12px;
   font-size: clamp(32px, 3.3vw, 48px); letter-spacing: -.01em; }
@@ -179,6 +190,8 @@ export class MinigameHub {
     this.container = opts.container; // #app root (sibling of .adv-play)
     this.playRoot = opts.playRoot;   // .adv-play (숨김용)
     this.oneTouch = !!opts.oneTouch; // v6.3: 미션 원터치 단순화 모드 (v6 테스트 경로만 true)
+    this.interactive = !!opts.interactive && !this.oneTouch; // v8.1: 19미션 직접 조작 모드
+    this.v81 = this.interactive;
     this.onOpenChange = typeof opts.onOpenChange === 'function' ? opts.onOpenChange : () => {};
     ensureStyle();
 
@@ -208,7 +221,7 @@ export class MinigameHub {
 
     this.root = document.createElement('div');
     this.root.id = 'mg-root';
-    this.root.className = 'mg-root' + (this.oneTouch ? ' onetouch' : '');
+    this.root.className = 'mg-root' + (this.oneTouch ? ' onetouch' : this.interactive ? ' v81' : '');
     this.root.setAttribute('aria-hidden', 'true');
     this.root.innerHTML = this._template();
     this.container.appendChild(this.root);
@@ -583,6 +596,20 @@ export class MinigameHub {
     if (ms > 0) this.captionTimer = setTimeout(() => { this.captionEl.classList.remove('show'); }, ms);
   }
   say(text, opts = {}) {
+    if (this.interactive) {
+      // v8.1 직접 조작: 아이다운 화면 = 짧은 말(2~4글자)만 자막으로, 긴 설명 문장은 화면에도 소리에도 내보내지 않음.
+      // 사전 녹음 음성(voiceKey/mp3Key)은 그대로 재생하고, 일반 효과는 효과음(sfx)만 즉시 냅니다.
+      const raw = String(text == null ? '' : text);
+      const compact = raw.replace(/[\s\uFE0F\u200D]/g, '');
+      const isShort = compact.length > 0 && compact.length <= 9;
+      let res;
+      if (opts.voiceKey || opts.mp3Key) res = sayVoice(raw, opts);
+      else { if (opts.sfx) sfx(opts.sfx); res = { spoken: false, source: 'v81-sfx-only' }; }
+      if (raw && isShort) this.setCaption(raw, opts.ms || 1400);
+      // 짧은 효과음 전용 say 는 이미 재생된 완료·안내 음성(lastVoice)을 덮어쓰지 않음
+      if (res.spoken || !this._lastVoice || this._lastVoice.source === 'v81-sfx-only') this._lastVoice = res;
+      return res;
+    }
     const res = sayVoice(text, opts);
     // v5.2: 완료 직후 미션 코드가 남긴 짧은 구호가 '성공! ⭐' 자막을 덮지 않게(완료 연출 1.2초 보호)
     const justDone = !!(this.lastComplete && this.mission && this.mission.done && Date.now() - this.lastComplete.at < 1200);
@@ -647,8 +674,10 @@ export class MinigameHub {
     this._completeVoiceCount++;
     // v6.3: 원터치 미션은 미션별 짧은 완료 음성(opts.voiceKey + opts.voiceDir, assets/v53/voice/ot_<ID>.mp3)을 재생.
     //       옵션이 없으면 기존 v5.1 칭찬 음성(mg_complete_1/2) 그대로.
-    const vkey = opts.voiceKey || (this._completeVoiceCount % 2 === 1 ? 'mg_complete_1' : 'mg_complete_2');
-    const vres = sayVoice(message || '우와! 해냈어요!', { force: true, voiceKey: vkey, dir: opts.voiceDir });
+    // v8.1 직접 조작 모드: 미션별 완료 음성 ot_<ID>.mp3 를 기본으로 재생 (있으면 그 음성, 없으면 기존 칭찬 음성 폴백).
+    const vopts = (this.interactive && !opts.voiceKey) ? Object.assign({ voiceKey: 'ot_' + id, voiceDir: OT_VOICE_DIR }, opts) : opts;
+    const vkey = vopts.voiceKey || (this._completeVoiceCount % 2 === 1 ? 'mg_complete_1' : 'mg_complete_2');
+    const vres = sayVoice(message || '우와! 해냈어요!', { force: true, voiceKey: vkey, dir: vopts.voiceDir });
     this._lastVoice = vres;
     this.setCaption('성공! ⭐', 3000);
     // 19/19 마지막 미션을 처음 해냈으면 잠시 뒤 황금 왕관 축하 음성
@@ -704,6 +733,8 @@ export class MinigameHub {
     return {
       open: this.isOpen,
       screen: this.screen,
+      oneTouch: this.oneTouch,
+      interactive: this.interactive,
       assetsReady: this.assetsReady,
       assetCount: this.loaded ? this.loaded.count : 0,
       hubGame: this.hubGame,

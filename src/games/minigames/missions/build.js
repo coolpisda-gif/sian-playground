@@ -40,7 +40,7 @@ function drawSiteProps(ctx, Mission, t) {
   }
   ctx.save();
   ctx.rotate(0);
-  Mission.text(ctx, '🚧 공룡 마을 공사장 🚧', 640, 128, 30, '#7a4a1a', { stroke: '#fff', strokeW: 8 });
+  Mission.text(ctx, Mission.v81 ? '🚧 공사장' : '🚧 공룡 마을 공사장 🚧', 640, 128, 30, '#7a4a1a', { stroke: '#fff', strokeW: 8 });
   ctx.restore();
 }
 function drawLoadGauge(ctx, Mission, x, y, w, frac, color, label) {
@@ -67,6 +67,12 @@ export class BuildDig extends MissionBase {
   }
   reset() { this.initState(); }
   mkButtons() {
+    if (this.v81) {
+      return this.coreButtons([
+        { act: 'special_dig', label: '파기', emoji: '⛏️', tone: 'orange', big: true },
+        { act: 'dump', label: '옮기기', emoji: '🪨', tone: 'brown', big: true },
+      ]);
+    }
     return this.coreButtons([
       { act: 'left', label: '뒤로', emoji: '⬅', tone: 'blue' },
       { act: 'special_dig', label: '삽 파기', emoji: '⛏️', tone: 'orange', big: true },
@@ -83,7 +89,7 @@ export class BuildDig extends MissionBase {
   }
   onSpecial(act) {
     if (act === 'special_dig') { this.dig(); return true; }
-    if (act === 'special_boost') { this.moveCar(90); this.popup('💨 부우웅!', this.disp, 480, '#3a8fd0'); this.say('부우웅! 공사 구역으로!'); return true; }
+    if (act === 'special_boost') { this.moveCar(90); this.popup('💨 부우웅!', this.disp, 480, '#3a8fd0'); this.say('부우웅!'); return true; }
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
@@ -96,18 +102,24 @@ export class BuildDig extends MissionBase {
   atSite() { return this.carX >= 400; }
   dig() {
     if (this.done) return;
-    if (!this.atSite()) { this.hub.say('공사 구역으로 조금 더 가요! [앞으로]를 눌러요!', { sfx: 'oops' }); return; }
-    if (this.bucket) { this.hub.say('삽에 흙이 가득해요! [흙 옮기기]로 기초 구역에 부어요!', { sfx: 'oops' }); return; }
+    if (!this.atSite()) {
+      if (this.v81) { this.carX = 400; this.dustPuff(this.disp, 664, 5, '#b8a888'); } // 자동 보정: 공사 구역으로 다가가서 파요
+      else { this.hub.say('공사 구역으로 조금 더 가요! [앞으로]를 눌러요!', { sfx: 'oops' }); return; }
+    }
+    if (this.bucket) { this.hub.say(this.v81 ? '옮기기!' : '삽에 흙이 가득해요! [흙 옮기기]로 기초 구역에 부어요!', { sfx: 'oops' }); return; }
     this.bucket = true;
     this.digAnim = 1;
     this.dustPuff(this.disp + 110, 640, 12, '#b5834a');
-    this.popup('⛏️ 흙 한 삽!', this.disp + 60, 470, '#8a5a24');
-    this.hub.say('흙을 퍼 올렸어요! 이제 [흙 옮기기]로 기초 구역에 채워요!', { sfx: 'thud' });
+    this.popup('⛏️ 흙!', this.disp + 60, 470, '#8a5a24');
+    this.hub.say(this.v81 ? '퍼올려!' : '흙을 퍼 올렸어요! 이제 [흙 옮기기]로 기초 구역에 채워요!', { sfx: 'thud' });
   }
   dump() {
     if (this.done) return;
-    if (!this.atSite()) { this.hub.say('공사 구역으로 조금 더 가요! [앞으로]를 눌러요!', { sfx: 'oops' }); return; }
-    if (!this.bucket) { this.hub.say('먼저 [삽 파기]로 흙을 퍼요!', { sfx: 'oops' }); return; }
+    if (!this.atSite()) {
+      if (this.v81) { this.carX = 400; this.dustPuff(this.disp, 664, 5, '#b8a888'); }
+      else { this.hub.say('공사 구역으로 조금 더 가요! [앞으로]를 눌러요!', { sfx: 'oops' }); return; }
+    }
+    if (!this.bucket) { this.hub.say(this.v81 ? '파기 먼저!' : '먼저 [삽 파기]로 흙을 퍼요!', { sfx: 'oops' }); return; }
     if (this.cycles >= B1_BLOCKS.length) return;
     const target = B1_BLOCKS[this.cycles];
     this.bucket = false;
@@ -116,18 +128,18 @@ export class BuildDig extends MissionBase {
     this.cycles++;
     for (let i = 0; i < 14; i++) this.spawn({ type: 'dust', x: target.x + (Math.random() - 0.5) * 60, y: 604 + (Math.random() - 0.5) * 20, vx: (Math.random() - 0.5) * 120, vy: -50 - Math.random() * 80, life: 0.6, size: 10 + Math.random() * 8, color: '#b5834a' });
     this.sparkBurst(target.x, 592, 12, '#ffe066', 130);
-    this.popup(`기초 ${this.cycles}/4 완성!`, target.x, 520, '#2f7a3a');
-    this.hub.say(this.cycles >= 4 ? '기초 공사 완성! 와~ 멋져요!' : `기초 ${this.cycles}번 완성! [삽 파기]로 또 퍼요!`, { sfx: 'pop' });
+    this.popup(`기초 ${this.cycles}/4!`, target.x, 520, '#2f7a3a');
+    this.hub.say(this.cycles >= 4 ? '다 됐다!' : `기초 ${this.cycles}/4!`, { sfx: 'pop' });
     if (this.cycles >= B1_BLOCKS.length) {
       this.confettiBurst(900, 220, 80);
       this.heartBurst(900, 520, 12);
-      this.complete('기초 공사 완성! 이제 집을 지을 수 있어요!', { dedupe: true });
+      this.complete('기초 공사 완성!', { dedupe: true });
     }
   }
   onAction(act) {
     if (this.done) return;
-    if (act === 'left') { this.moveCar(-120); this.say('뒤로 갔어요!'); }
-    else if (act === 'right') { this.moveCar(120); this.say(this.atSite() ? '공사 구역에 도착했어요! ⛏️' : '앞으로 갔어요!'); }
+    if (act === 'left') { this.moveCar(-120); this.say('뒤로!'); }
+    else if (act === 'right') { this.moveCar(120); this.say(this.atSite() ? '도착!' : '앞으로!'); }
     else if (act === 'special_dig') this.dig();
     else if (act === 'dump') this.dump();
   }
@@ -194,9 +206,19 @@ export class BuildDig extends MissionBase {
     ctx.restore();
     // 굴착기 차량
     this.drawVehicleAt(ctx, this.disp, 672, this.vehicle.h, { flip: false });
-    if (this.bucket && this.digAnim <= 0) this.bubble(ctx, this.disp, 420, '흙 가득! 🪨', { size: 22 });
-    if (!this.atSite()) this.text(ctx, '공사 구역은 오른쪽 →', 560, 560, 26, '#7a4a1a', { stroke: '#fff', strokeW: 6 });
-    if (this.done) this.bubble(ctx, 900, 330, '기초 공사 완성! 🎉', { size: 30, border: '#9ee3ac' });
+    if (this.v81) {
+      if (!this.bucket) {
+        this.goalRing(ctx, 520, 636, 96, 46);
+        this.goalTag(ctx, '⛏️', 520, 560);
+      } else if (this.cycles < B1_BLOCKS.length) {
+        const b = B1_BLOCKS[this.cycles];
+        this.goalRing(ctx, b.x, 615, 78, 48, '255,224,90');
+        this.goalTag(ctx, '🪨', b.x, 550);
+      }
+    }
+    if (this.bucket && this.digAnim <= 0) this.bubble(ctx, this.disp, 420, this.v81 ? '흙!' : '흙 가득! 🪨', { size: 22 });
+    if (!this.atSite() && !this.v81) this.text(ctx, '공사 구역은 오른쪽 →', 560, 560, 26, '#7a4a1a', { stroke: '#fff', strokeW: 6 });
+    if (this.done) this.bubble(ctx, 900, 330, this.v81 ? '완성! 🎉' : '기초 공사 완성! 🎉', { size: 30, border: '#9ee3ac' });
   }
 }
 
@@ -215,6 +237,12 @@ export class BuildDump extends MissionBase {
   }
   reset() { this.initState(); }
   mkButtons() {
+    if (this.v81) {
+      return this.coreButtons([
+        { act: 'load', label: '싣기', emoji: '🪣', tone: 'orange', big: true },
+        { act: 'special_dump', label: '쏟기', emoji: '🪨', tone: 'brown', big: true },
+      ]);
+    }
     return this.coreButtons([
       { act: 'left', label: '뒤로', emoji: '⬅', tone: 'blue' },
       { act: 'load', label: '적재', emoji: '🪣', tone: 'orange', big: true },
@@ -230,7 +258,7 @@ export class BuildDump extends MissionBase {
   }
   onSpecial(act) {
     if (act === 'special_dump') { this.doDump(); return true; }
-    if (act === 'special_boost') { this.moveCar(100); this.popup('💨 부우웅!', this.disp, 470, '#3a8fd0'); this.say('부우웅! 빨리 가요!'); return true; }
+    if (act === 'special_boost') { this.moveCar(100); this.popup('💨 부우웅!', this.disp, 470, '#3a8fd0'); this.say('부우웅!'); return true; }
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
@@ -244,8 +272,20 @@ export class BuildDump extends MissionBase {
   atSite() { return this.carX >= 820; }
   doLoad() {
     if (this.done) return;
-    if (!this.atPile()) { this.hub.say('흙 더미 옆으로 가요! [뒤로]를 눌러요!', { sfx: 'oops' }); return; }
-    if (this.load >= 100) { this.hub.say('이미 흙을 가득 실었어요! [앞으로]로 공사 현장에 가요!', { sfx: 'oops' }); return; }
+    if (!this.atPile()) {
+      if (this.v81) { this.carX = 260; this.dustPuff(this.disp, 664, 5, '#b8a888'); } // 자동 보정: 흙 더미 옆으로 달려가 싣기
+      else { this.hub.say('흙 더미 옆으로 가요! [뒤로]를 눌러요!', { sfx: 'oops' }); return; }
+    }
+    if (this.load >= 100) { this.hub.say(this.v81 ? '가득!' : '이미 흙을 가득 실었어요! [앞으로]로 공사 현장에 가요!', { sfx: 'oops' }); return; }
+    if (this.v81) {
+      // v8.1: 한 번에 1/3씩 — 세 번 톡톡 누르면 흙이 가득 (연속 톡톡 + 게이지 상승)
+      this.load = Math.min(100, this.load + 34);
+      this.loadAnim = 1;
+      this.dustPuff(this.disp - 20, 480, 8, '#b5834a');
+      this.popup(this.load >= 100 ? '🪣 가득!' : `🪣 ${this.load}%`, this.disp, 380, '#8a5a24');
+      this.hub.say(this.load >= 100 ? '가득!' : '싣기!', { sfx: this.load >= 100 ? 'ding' : 'thud' });
+      return;
+    }
     this.load = 100;
     this.loadAnim = 1;
     this.dustPuff(this.disp - 20, 480, 12, '#b5834a');
@@ -254,25 +294,28 @@ export class BuildDump extends MissionBase {
   }
   doDump() {
     if (this.done) return;
-    if (this.load < 100) { this.hub.say('먼저 [적재]로 흙을 실어요!', { sfx: 'oops' }); return; }
-    if (!this.atSite()) { this.hub.say('공사 현장에 도착해서 [흙 쏟기]를 눌러요! [앞으로]!', { sfx: 'oops' }); return; }
+    if (this.load < 100) { this.hub.say(this.v81 ? '싣기 먼저!' : '먼저 [적재]로 흙을 실어요!', { sfx: 'oops' }); return; }
+    if (!this.atSite()) {
+      if (this.v81) { this.carX = 820; this.dustPuff(this.disp, 664, 5, '#b8a888'); } // 자동 보정: 공사 현장으로 달려가 쏟기
+      else { this.hub.say('공사 현장에 도착해서 [흙 쏟기]를 눌러요! [앞으로]!', { sfx: 'oops' }); return; }
+    }
     this.load = 0;
     this.dumpAnim = 1;
     this.fills++;
     for (let i = 0; i < 18; i++) this.spawn({ type: 'dust', x: 960 + (Math.random() - 0.5) * 80, y: 560 + (Math.random() - 0.5) * 24, vx: (Math.random() - 0.5) * 120, vy: 20 + Math.random() * 80, life: 0.7, size: 10 + Math.random() * 9, color: '#b5834a' });
     this.sparkBurst(960, 560, 12, '#ffe066', 130);
     this.popup('와르르! 🪨', 960, 480, '#8a5a24');
-    this.hub.say(this.fills >= 2 ? '흙을 다 옮겼어요! 현장이 반짝반짝!' : '현장이 반쯤 채워졌어요! 다시 흙을 실어 와요!', { sfx: 'pop' });
+    this.hub.say(this.fills >= 2 ? '다 옮겼다!' : '절반!', { sfx: 'pop' });
     if (this.fills >= 2) {
       this.confettiBurst(960, 260, 80);
       this.heartBurst(960, 520, 12);
-      this.complete('흙을 다 옮겼어요! 멋진 공사 현장!', { dedupe: true });
+      this.complete('흙을 다 옮겼어요!', { dedupe: true });
     }
   }
   onAction(act) {
     if (this.done) return;
-    if (act === 'left') { this.moveCar(-130); this.say('뒤로 갔어요!'); }
-    else if (act === 'right') { this.moveCar(130); this.say(this.atSite() ? '공사 현장에 도착! [흙 쏟기]를 눌러요!' : '앞으로 갔어요!'); }
+    if (act === 'left') { this.moveCar(-130); this.say('뒤로!'); }
+    else if (act === 'right') { this.moveCar(130); this.say(this.atSite() ? '도착!' : '앞으로!'); }
     else if (act === 'load') this.doLoad();
     else if (act === 'special_dump') this.doDump();
   }
@@ -295,7 +338,7 @@ export class BuildDump extends MissionBase {
     ctx.fillStyle = '#cf9e62'; ctx.beginPath(); ctx.ellipse(170, 606, 40, 22, 0, Math.PI, 0); ctx.fill();
     for (let i = 0; i < 5; i++) { ctx.fillStyle = '#8a5a2a'; ctx.beginPath(); ctx.arc(120 + i * 34, 630 + (i % 2) * 16, 8 + (i % 3) * 3, 0, TAU); ctx.fill(); }
     ctx.restore();
-    this.text(ctx, '🪨 흙 더미', 190, 690, 22, '#6a4418', { stroke: '#fff', strokeW: 5 });
+    this.text(ctx, this.v81 ? '🪨 흙' : '🪨 흙 더미', 190, 690, 22, '#6a4418', { stroke: '#fff', strokeW: 5 });
     // 공사 현장 구덩이 (오른쪽)
     const siteFill = this.fills / 2;
     ctx.save();
@@ -310,7 +353,11 @@ export class BuildDump extends MissionBase {
       ctx.beginPath(); ctx.ellipse(960, 608, 130, 30, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.restore();
-    this.text(ctx, this.fills >= 2 ? '✅ 평평한 공사 현장' : `🏗️ 공사 현장 (${this.fills}/2)`, 960, 686, 24, '#5a3a14', { stroke: '#fff', strokeW: 5 });
+    this.text(ctx, this.v81 ? (this.fills >= 2 ? '✅ 현장 완료' : `🏗️ 현장 ${this.fills}/2`) : (this.fills >= 2 ? '✅ 평평한 공사 현장' : `🏗️ 공사 현장 (${this.fills}/2)`), 960, 686, 24, '#5a3a14', { stroke: '#fff', strokeW: 5 });
+    if (this.v81) {
+      if (this.load < 100) { this.goalRing(ctx, 190, 600, 122, 72); this.goalTag(ctx, '🪣', 190, 530); }
+      else { this.goalRing(ctx, 960, 612, 166, 54, '255,224,90'); this.goalTag(ctx, '🪨', 960, 530); }
+    }
     // 덤프트럭 + 적재 흙
     const cy = 676;
     this.drawVehicleAt(ctx, this.disp, cy, this.vehicle.h, { flip: false });
@@ -332,7 +379,7 @@ export class BuildDump extends MissionBase {
       }
     }
     drawLoadGauge(ctx, this, this.disp, 392, 150, this.load / 100, '#b5834a', this.load >= 100 ? '🪣 가득!' : `🪣 ${this.load}%`);
-    if (this.done) this.bubble(ctx, 960, 320, '현장 완성! 고마워! 🎉', { size: 30, border: '#9ee3ac' });
+    if (this.done) this.bubble(ctx, 960, 320, this.v81 ? '완성! 🎉' : '현장 완성! 고마워! 🎉', { size: 30, border: '#9ee3ac' });
   }
 }
 
@@ -359,12 +406,26 @@ export class BuildCraneHouse extends MissionBase {
   }
   reset() { this.initState(); }
   mkButtons() {
+    if (this.v81) {
+      return this.coreButtons([
+        { act: 'rotate', label: '돌리기', emoji: '🔄', tone: 'purple', big: true },
+        { act: 'special_wire', label: this.carrying ? '놓기' : '집기', emoji: '🪝', tone: 'cyan', big: true },
+      ]);
+    }
     return this.coreButtons([
       { act: 'rotate', label: '회전', emoji: '🔄', tone: 'purple', big: true },
       { act: 'special_wire', label: '와이어', emoji: '🪝', tone: 'cyan', big: true },
     ]);
   }
   carPos() { return { x: 380, y: 540 }; }
+  // v8.1: 캔버스 위 목표물(자재 더미·집 자리)을 콕 누르면 크레인이 알아서 그 쪽으로 가 집거나 놓아요
+  onDown(x, y) {
+    if (!this.v81 || this.done) return;
+    const matHit = Math.hypot(x - 1040, y - 590) < 200;
+    const siteHit = Math.hypot(x - 760, y - 560) < 230;
+    if (!this.carrying && matHit) { if (this.boomTarget !== 0) this.doRotate(); this.useWire(); }
+    else if (this.carrying && siteHit) { if (this.boomTarget !== 1) this.doRotate(); this.useWire(); }
+  }
   update(dt) {
     this.boomDisp += (this.boomTarget - this.boomDisp) * Math.min(1, dt * 4.5);
     if (this.wireAnim > 0) this.wireAnim = Math.max(0, this.wireAnim - dt * 2.6);
@@ -372,33 +433,39 @@ export class BuildCraneHouse extends MissionBase {
   }
   onSpecial(act) {
     if (act === 'special_wire') { this.useWire(); return true; }
-    if (act === 'special_boost') { this.popup('💨 부우웅!', 380, 420, '#3a8fd0'); this.say('부우웅! 힘을 모아요!'); return true; }
+    if (act === 'special_boost') { this.popup('💨 부우웅!', 380, 420, '#3a8fd0'); this.say('부우웅!'); return true; }
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
   getHintAct() {
-    // B-3: 다음에 누를 한 버튼 — 안 들었으면 (자재 쪽이면 와이어, 아니면 회전), 들었으면 (집 자리면 와이어, 아니면 회전)
+    // B-3: 다음에 누를 한 버튼 — 안 들었으면 (자재 쪽이면 집기, 아니면 돌리기), 들었으면 (집 자리면 놓기, 아니면 돌리기)
     if (!this.carrying) return this.boomTarget === 0 ? 'special_wire' : 'rotate';
     return this.boomTarget === 1 ? 'special_wire' : 'rotate';
   }
   doRotate() {
     if (this.done) return;
     this.boomTarget = 1 - this.boomTarget;
-    this.hub.say(this.boomTarget === 0 ? '회전! 자재 쪽 🪵으로 갔어요!' : '회전! 집 자리 🏠로 갔어요!', { sfx: 'whoosh' });
+    this.hub.say(this.v81 ? (this.boomTarget === 0 ? '자재!' : '집!') : (this.boomTarget === 0 ? '회전! 자재 쪽 🪵으로 갔어요!' : '회전! 집 자리 🏠로 갔어요!'), { sfx: 'whoosh' });
   }
   useWire() {
     if (this.done) return;
     if (!this.carrying) {
-      if (this.boomTarget !== 0) { this.hub.say('자재는 오른쪽에 있어요! [회전]으로 자재 쪽으로 가요!', { sfx: 'oops' }); return; }
+      if (this.boomTarget !== 0) {
+        if (this.v81) this.boomTarget = 0; // 자동 보정: 자재 쪽(오른쪽)으로 가 집기
+        else { this.hub.say('자재는 오른쪽에 있어요! [회전]으로 자재 쪽으로 가요!', { sfx: 'oops' }); return; }
+      }
       if (this.placed >= 3) return;
       this.carrying = true;
       this.wireAnim = 1;
       const mat = B3_MATS[this.placed];
-      this.popup(`🪝 ${mat.label}을 집었어요!`, 1040, 420, '#2f6aa8');
-      this.hub.say(`${mat.label} 자재를 집었어요! [회전]으로 집 자리로 가요!`, { sfx: 'pop' });
+      this.popup(`🪝 ${mat.label}!`, 1040, 420, '#2f6aa8');
+      this.hub.say(this.v81 ? `${mat.label}!` : `${mat.label} 자재를 집었어요! [회전]으로 집 자리로 가요!`, { sfx: 'pop' });
       this.setButtons(this.mkButtons());
     } else {
-      if (this.boomTarget !== 1) { this.hub.say('집 자리로 [회전]해서 가요! 왼쪽이에요!', { sfx: 'oops' }); return; }
+      if (this.boomTarget !== 1) {
+        if (this.v81) this.boomTarget = 1; // 자동 보정: 집 자리(왼쪽)로 가 놓기
+        else { this.hub.say('집 자리로 [회전]해서 가요! 왼쪽이에요!', { sfx: 'oops' }); return; }
+      }
       const mat = B3_MATS[this.placed];
       this.placed++;
       this.carrying = false;
@@ -406,17 +473,17 @@ export class BuildCraneHouse extends MissionBase {
       this.snapAnim = 1;
       this.dustPuff(760, 620, 12, '#cfae7a');
       this.sparkBurst(760, 560, 14, '#ffe066', 140);
-      this.popup(`철컥! ${mat.label} 완성!`, 760, 440, '#2f7a3a');
+      this.popup(`철컥! ${mat.label}!`, 760, 440, '#2f7a3a');
       this.setButtons(this.mkButtons());
       if (this.placed >= 3) {
         this.built = true;
         this.hub.setBuilt('house', true);
         this.confettiBurst(760, 220, 90);
         this.heartBurst(760, 420, 16);
-        this.complete('공룡 집 완성! 와~ 신난다!', { dedupe: true });
+        this.complete(this.v81 ? '집 완성! 신난다!' : '공룡 집 완성! 와~ 신난다!', { dedupe: true });
       } else {
         const next = B3_MATS[this.placed];
-        this.hub.say(`${mat.label}이 놓였어요! 다음은 ${next.label}! [회전]으로 자재를 집어요!`, { sfx: 'thud' });
+        this.hub.say(this.v81 ? `다음 ${next.label}!` : `${mat.label}이 놓였어요! 다음은 ${next.label}! [회전]으로 자재를 집어요!`, { sfx: 'thud' });
       }
     }
   }
@@ -464,7 +531,7 @@ export class BuildCraneHouse extends MissionBase {
       ctx.save(); ctx.globalAlpha = 0.45 + Math.sin(this.t * 4) * 0.2;
       drawPiece(this.placed, 0.7, 0);
       ctx.restore();
-      if (this.carrying) this.text(ctx, '⬇ 여기에 놓아요!', siteX, 388, 26, '#2f6aa8', { stroke: '#fff', strokeW: 6 });
+      if (this.carrying && !this.v81) this.text(ctx, '⬇ 여기에 놓아요!', siteX, 388, 26, '#2f6aa8', { stroke: '#fff', strokeW: 6 });
     } else if (this.built) {
       // 완성된 공룡 집 (dino_house.webp) — 뿅!
       const k = clamp((this.t - this.doneAt) / 0.55, 0, 1);
@@ -472,7 +539,7 @@ export class BuildCraneHouse extends MissionBase {
       const hop = Math.abs(Math.sin((this.t - this.doneAt) * 6)) * 8;
       this.groundShadow(ctx, siteX, 648, 104, 22, 0.24);
       this.drawImgBottom(ctx, 'mg_dino_house', siteX, 648 - hop, 268 * sc);
-      this.bubble(ctx, siteX, 360 - hop, '우리 집이다! 와~ 🏠💖', { size: 26, border: '#9ee3ac' });
+      this.bubble(ctx, siteX, 360 - hop, this.v81 ? '우리 집! 🏠💖' : '우리 집이다! 와~ 🏠💖', { size: 26, border: '#9ee3ac' });
     }
     // ---- 자재 쪽 (오른쪽) ----
     const matX = 1040;
@@ -528,9 +595,14 @@ export class BuildCraneHouse extends MissionBase {
     // 목표 반짝이
     const glowAtMat = !this.carrying && this.boomTarget === 0;
     const glowAtSite = this.carrying && this.boomTarget === 1;
-    if (glowAtMat) this.text(ctx, '✨ 여기!', matX, 480 + Math.sin(this.t * 5) * 6, 26, '#2f6aa8', { stroke: '#fff', strokeW: 6 });
-    if (glowAtSite) this.text(ctx, '✨ 여기!', siteX, 350 + Math.sin(this.t * 5) * 6, 26, '#2f6aa8', { stroke: '#fff', strokeW: 6 });
-    if (this.done) this.text(ctx, '🏠 공룡섬에 집이 영구히 생겼어요!', 760, 742, 24, '#2f7a3a', { stroke: '#fff', strokeW: 6 });
+    if (this.v81) {
+      if (!this.carrying && !houseBuilt) { this.goalRing(ctx, matX, 560, 116, 116); this.goalTag(ctx, '🪵', matX, 356); }
+      else if (this.carrying) { this.goalRing(ctx, siteX, 540, 120, 190, '255,224,90'); this.goalTag(ctx, '🏠', siteX, 320); }
+    } else {
+      if (glowAtMat) this.text(ctx, '✨ 여기!', matX, 480 + Math.sin(this.t * 5) * 6, 26, '#2f6aa8', { stroke: '#fff', strokeW: 6 });
+      if (glowAtSite) this.text(ctx, '✨ 여기!', siteX, 350 + Math.sin(this.t * 5) * 6, 26, '#2f6aa8', { stroke: '#fff', strokeW: 6 });
+    }
+    if (this.done) this.text(ctx, this.v81 ? '🏠 완성!' : '🏠 공룡섬에 집이 영구히 생겼어요!', 760, 742, 24, '#2f7a3a', { stroke: '#fff', strokeW: 6 });
   }
 }
 
@@ -561,19 +633,35 @@ export class BuildCraneBridge extends MissionBase {
   }
   reset() { this.initState(); }
   mkButtons() {
+    if (this.v81) {
+      return this.coreButtons([
+        { act: 'rotate', label: '돌리기', emoji: '🔄', tone: 'purple', big: true },
+        { act: 'special_wire', label: this.carrying ? '놓기' : '집기', emoji: '🪝', tone: 'cyan', big: true },
+      ]);
+    }
     return this.coreButtons([
       { act: 'rotate', label: '회전', emoji: '🔄', tone: 'purple', big: true },
       { act: 'special_wire', label: '와이어', emoji: '🪝', tone: 'cyan', big: true },
     ]);
   }
   carPos() { return { x: 320, y: 540 }; }
+  // v8.1: 캔버스의 자재 더미·반짝이는 자리를 콕 누르면 크레인이 그 쪽으로 가 집거나 놓아요
+  onDown(x, y) {
+    if (!this.v81 || this.done) return;
+    if (!this.carrying) {
+      if (Math.hypot(x - 1060, y - 600) < 200) this.useWire();
+    } else {
+      const s = B4_SLOTS[this.placed];
+      if (s && Math.hypot(x - s.x, y - (s.y - 40)) < 170) this.useWire();
+    }
+  }
   update(dt) {
     this.boomDisp += (this.boomIndex - this.boomDisp) * Math.min(1, dt * 5);
     if (this.wireAnim > 0) this.wireAnim = Math.max(0, this.wireAnim - dt * 2.6);
   }
   onSpecial(act) {
     if (act === 'special_wire') { this.useWire(); return true; }
-    if (act === 'special_boost') { this.popup('💨 부우웅!', 320, 420, '#3a8fd0'); this.say('부우웅! 힘을 모아요!'); return true; }
+    if (act === 'special_boost') { this.popup('💨 부우웅!', 320, 420, '#3a8fd0'); this.say('부우웅!'); return true; }
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
@@ -585,21 +673,28 @@ export class BuildCraneBridge extends MissionBase {
   doRotate() {
     if (this.done) return;
     this.boomIndex = (this.boomIndex + 1) % B4_XS.length;
-    this.hub.say(`회전! ${B4_LABELS[this.boomIndex]} 🎯`, { sfx: 'whoosh' });
+    this.hub.say(this.v81 ? '돌기!' : `회전! ${B4_LABELS[this.boomIndex]} 🎯`, { sfx: 'whoosh' });
   }
   useWire() {
     if (this.done) return;
     if (!this.carrying) {
-      if (this.boomIndex !== 0) { this.hub.say('자재는 오른쪽에 있어요! [회전]으로 자재 쪽으로 가요!', { sfx: 'oops' }); return; }
+      if (this.boomIndex !== 0) {
+        if (this.v81) this.boomIndex = 0; // 자동 보정: 자재 쪽으로 크레인을 돌린 뒤 집기
+        else { this.hub.say('자재는 오른쪽에 있어요! [회전]으로 자재 쪽으로 가요!', { sfx: 'oops' }); return; }
+      }
       if (this.placed >= B4_MATS.length) return;
       this.carrying = true;
       this.wireAnim = 1;
       const mat = B4_MATS[this.placed];
-      this.popup(`🪝 ${mat.label}을 집었어요!`, 1040, 410, '#2f6aa8');
-      this.hub.say(`${mat.label} 자재를 집었어요! [회전]으로 반짝이는 자리로 가요!`, { sfx: 'pop' });
+      this.popup(`🪝 ${mat.label}!`, 1040, 410, '#2f6aa8');
+      this.hub.say(this.v81 ? `${mat.label}!` : `${mat.label} 자재를 집었어요! [회전]으로 반짝이는 자리로 가요!`, { sfx: 'pop' });
+      this.setButtons(this.mkButtons());
     } else {
       const want = this.placed + 1;
-      if (this.boomIndex !== want) { this.hub.say(`${B4_LABELS[want]}로 [회전]해서 가요! 반짝이는 곳이에요!`, { sfx: 'oops' }); return; }
+      if (this.boomIndex !== want) {
+        if (this.v81) this.boomIndex = want; // 자동 보정: 놓을 자리로 크레인을 돌린 뒤 놓기
+        else { this.hub.say(`${B4_LABELS[want]}로 [회전]해서 가요! 반짝이는 곳이에요!`, { sfx: 'oops' }); return; }
+      }
       const mat = B4_MATS[this.placed];
       const slot = B4_SLOTS[this.placed];
       this.placed++;
@@ -607,16 +702,17 @@ export class BuildCraneBridge extends MissionBase {
       this.wireAnim = 1;
       this.dustPuff(slot.x, slot.y + 20, 12, '#cfae7a');
       this.sparkBurst(slot.x, slot.y, 14, '#ffe066', 140);
-      this.popup(`철컥! ${mat.label} 완성!`, slot.x, slot.y - 70, '#2f7a3a');
+      this.popup(`철컥! ${mat.label}!`, slot.x, slot.y - 70, '#2f7a3a');
+      this.setButtons(this.mkButtons());
       if (this.placed >= B4_MATS.length) {
         this.built = true;
         this.hub.setBuilt('bridge', true);
         this.confettiBurst(640, 220, 90);
         this.heartBurst(640, 440, 16);
-        this.complete('다리 완성! 이제 강을 건너갈 수 있어요!', { dedupe: true });
+        this.complete(this.v81 ? '다리 완성! 건너간다!' : '다리 완성! 이제 강을 건너갈 수 있어요!', { dedupe: true });
       } else {
         const next = B4_MATS[this.placed];
-        this.hub.say(`${mat.label}이 놓였어요! 다음은 ${next.label}! [회전]으로 자재를 집어요!`, { sfx: 'thud' });
+        this.hub.say(this.v81 ? `다음 ${next.label}!` : `${mat.label}이 놓였어요! 다음은 ${next.label}! [회전]으로 자재를 집어요!`, { sfx: 'thud' });
       }
     }
   }
@@ -663,7 +759,7 @@ export class BuildCraneBridge extends MissionBase {
         if (i < 2) { this.rr(ctx, s.x - 20, s.y - 120, 40, 120, 8, 'rgba(255,255,255,.35)', '#fff', 4); }
         else { this.rr(ctx, 520, s.y - 18, 240, 36, 8, 'rgba(255,255,255,.35)', '#fff', 4); }
         ctx.restore();
-        if (isNext && this.carrying) this.text(ctx, '✨ 여기!', s.x, s.y - 150 - Math.abs(Math.sin(this.t * 5)) * 10, 28, '#2f6aa8', { stroke: '#fff', strokeW: 6 });
+        if (isNext && this.carrying && !this.v81) this.text(ctx, '✨ 여기!', s.x, s.y - 150 - Math.abs(Math.sin(this.t * 5)) * 10, 28, '#2f6aa8', { stroke: '#fff', strokeW: 6 });
       } else if (i < 2) {
         // 기둥 (나무 기둥)
         this.rr(ctx, s.x - 22, s.y - 130, 44, 130, 10, '#b07a3c', '#7a4e1c', 4);
@@ -713,14 +809,21 @@ export class BuildCraneBridge extends MissionBase {
       ctx.restore();
     }
     this.drawVehicleAt(ctx, craneX, cy, this.vehicle.h, { flip: false, bob: false });
-    if (!this.carrying && this.boomIndex === 0) this.text(ctx, '✨ 여기!', matX, 500 + Math.sin(this.t * 5) * 6, 26, '#2f6aa8', { stroke: '#fff', strokeW: 6 });
+    if (!this.carrying && this.boomIndex === 0 && !this.v81) this.text(ctx, '✨ 여기!', matX, 500 + Math.sin(this.t * 5) * 6, 26, '#2f6aa8', { stroke: '#fff', strokeW: 6 });
+    if (this.v81 && !this.done) {
+      if (!this.carrying) { this.goalRing(ctx, matX, 590, 116, 100); this.goalTag(ctx, '🪵', matX, 420); }
+      else {
+        const s = B4_SLOTS[this.placed];
+        if (s) { this.goalRing(ctx, s.x, s.y - 40, 96, 96, '255,224,90'); this.goalTag(ctx, '여기', s.x, s.y - 150); }
+      }
+    }
     if (this.done) {
       // 다리 위를 건너가는 아기 공룡
       const k = clamp((this.t - this.doneAt) / 2.4, 0, 1);
       const bx = 500 + k * 300;
       this.drawImgBottom(ctx, 'mg_baby_dino', bx, 444, 74, { rot: Math.sin(this.t * 8) * 0.05 });
-      this.bubble(ctx, 640, 250, '다리 완성! 건너갈 수 있어요! 🌉💖', { size: 28, border: '#9ee3ac' });
-      this.text(ctx, '🌉 공룡섬 강 위에 다리가 영구히 생겼어요!', 640, 742, 24, '#2f7a3a', { stroke: '#fff', strokeW: 6 });
+      this.bubble(ctx, 640, 250, this.v81 ? '다리 완성! 🌉💖' : '다리 완성! 건너갈 수 있어요! 🌉💖', { size: 28, border: '#9ee3ac' });
+      this.text(ctx, this.v81 ? '🌉 완성!' : '🌉 공룡섬 강 위에 다리가 영구히 생겼어요!', 640, 742, 24, '#2f7a3a', { stroke: '#fff', strokeW: 6 });
     }
   }
 }
@@ -832,7 +935,7 @@ export class BuildDecor extends MissionBase {
     this.selectedKind = kind;
     this.setButtons(this.mkButtons());
     const d = decorDef(kind);
-    this.hub.say(`${d.emoji} ${d.label}를 골랐어요! 빈 자리를 누르면 놓여요! (놓인 것을 누르면 치워요)`, { sfx: 'pop' });
+    this.hub.say(this.v81 ? `${d.emoji} ${d.label}` : `${d.emoji} ${d.label}를 골랐어요! 빈 자리를 누르면 놓여요! (놓인 것을 누르면 치워요)`, { sfx: 'pop' });
   }
   padAt(x, y) {
     for (let i = 0; i < B5_PADS.length; i++) {
@@ -862,9 +965,15 @@ export class BuildDecor extends MissionBase {
     if (this.decor.length >= B5_PADS.length) {
       this.confettiBurst(640, 220, 90);
       this.heartBurst(640, 460, 14);
-      this.complete('마을이 반짝반짝 예뻐졌어요! 공룡섬에 그대로 남아요!', { dedupe: true });
+      this.complete(this.v81 ? '광장 완성!' : '마을이 반짝반짝 예뻐졌어요! 공룡섬에 그대로 남아요!', { dedupe: true });
     } else {
-      this.hub.say(`${d.label}을 놓았어요! ${B5_PADS.length - this.decor.length}곳 남았어요!`, { sfx: 'ding' });
+      if (this.v81) {
+        // 다음 빈 자리에는 다음 꾸미기 도구가 자동 선택돼 나무·꽃·가로등·놀이터가 골고루 놓여요 (아이 손으로 언제든 변경 가능)
+        const ci = DECOR_KINDS.findIndex((k) => k.kind === kind);
+        this.selectedKind = DECOR_KINDS[(ci + 1) % DECOR_KINDS.length].kind;
+        this.setButtons(this.mkButtons());
+      }
+      this.hub.say(this.v81 ? `${d.label}!` : `${d.label}을 놓았어요! ${B5_PADS.length - this.decor.length}곳 남았어요!`, { sfx: 'ding' });
     }
   }
   remove(pad) {
@@ -876,7 +985,7 @@ export class BuildDecor extends MissionBase {
     this.dustPuff(p.x, p.y - 30, 10, '#cfae7a');
     this.popup('🧹 슥삭!', p.x, p.y - 150, '#8a6a3a');
     this.syncDecor();
-    this.hub.say('치웠어요! 다른 것을 놓아 봐요!', { sfx: 'whoosh' });
+    this.hub.say(this.v81 ? '치움!' : '치웠어요! 다른 것을 놓아 봐요!', { sfx: 'whoosh' });
   }
   onDown(x, y) {
     if (this.done) return;
@@ -902,7 +1011,7 @@ export class BuildDecor extends MissionBase {
       this.decor.sort((a, b) => a.pad - b.pad);
       this.pop[to] = 1;
       this.syncDecor();
-      this.hub.say('옮겨 놓았어요! 🎠', { sfx: 'pop' });
+      this.hub.say(this.v81 ? '옮김!' : '옮겨 놓았어요! 🎠', { sfx: 'pop' });
     } else if (!d.moved) {
       this.remove(d.pad);
     }
@@ -924,8 +1033,9 @@ export class BuildDecor extends MissionBase {
     // 마을 광장 잔디 + 꽃길
     ctx.save(); ctx.fillStyle = 'rgba(255,246,210,.55)';
     ctx.beginPath(); ctx.ellipse(720, 590, 560, 130, 0, 0, TAU); ctx.fill(); ctx.restore();
-    this.text(ctx, '🌼 공룡 마을 놀이터 광장 🌼', 640, 120, 30, '#2f6a3a', { stroke: '#fff', strokeW: 8 });
+    this.text(ctx, this.v81 ? '🌼 광장' : '🌼 공룡 마을 놀이터 광장 🌼', 640, 120, 30, '#2f6a3a', { stroke: '#fff', strokeW: 8 });
     // 꾸밀 자리 4곳
+    const nextEmpty = this.decor.length >= 4 ? -1 : B5_PADS.findIndex((_, i) => !this.decorAt(i));
     for (let i = 0; i < 4; i++) {
       const p = B5_PADS[i];
       const item = this.decorAt(i);
@@ -938,7 +1048,10 @@ export class BuildDecor extends MissionBase {
       ctx.beginPath(); ctx.ellipse(p.x, p.y + 6, 88, 34, 0, 0, TAU); ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
-      if (!item) this.text(ctx, '✨ 여기!', p.x, p.y + 46, 22, '#4a7a56', { stroke: '#fff', strokeW: 5 });
+      if (!item) {
+        if (this.v81) { this.goalRing(ctx, p.x, p.y + 6, 98, 42, i === nextEmpty ? '255,224,90' : '255,255,255'); if (i === nextEmpty) this.goalTag(ctx, '여기', p.x, p.y - 46); }
+        else this.text(ctx, '✨ 여기!', p.x, p.y + 46, 22, '#4a7a56', { stroke: '#fff', strokeW: 5 });
+      }
       if (item) {
         const pop = this.pop[i];
         ctx.save();
@@ -960,7 +1073,7 @@ export class BuildDecor extends MissionBase {
       }
     }
     // 선택된 꾸미기 종류는 하단 버튼(✓ 강조)으로 표시
-    if (this.done) this.bubble(ctx, 640, 300, '마을이 반짝반짝 예뻐졌어요! 🎉', { size: 30, border: '#9ee3ac' });
+    if (this.done) this.bubble(ctx, 640, 300, this.v81 ? '광장 완성! 🎉' : '마을이 반짝반짝 예뻐졌어요! 🎉', { size: 30, border: '#9ee3ac' });
   }
 }
 

@@ -169,10 +169,10 @@ export async function mountAdventureV7(root, ctx) {
     onClose: () => { if (!hub || !hub.isOpen) engine.setPaused(false); applyModeUI(); },
   });
 
-  // ---------- 19미션 허브 (원터치) ----------
+  // ---------- 19미션 허브 (v8.1 직접 조작 모드 — oneTouch=false · rescue/build/versus/explore) ----------
   try {
     hub = new MinigameHub({
-      storage: ctx.storage, container: root, oneTouch: true,
+      storage: ctx.storage, container: root, interactive: true,
       onOpenChange: (open) => {
         if (open) { engine.cancelPath(); engine.setPaused(true); closeBook(); if (zoneMissions.getState().open) zoneMissions.close(); }
         else { if (!zoneMissions.getState().open) engine.setPaused(false); updateCounters(); }

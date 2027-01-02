@@ -32,7 +32,7 @@ export class VersusSpeed extends MissionBase {
   constructor(cfg) { super(cfg); this.initState(); }
   initState() {
     this.phase = 'countdown';
-    this.countT = 3.0;
+    this.countT = this.v81 ? 1.2 : 3.0; // v8.1: 1.2초 짧은 방향 큐(>>>) 뒤 바로 출발
     this.carX = 180; this.dispCar = 180;
     this.dinoX = 180; this.dispDino = 180;
     this.taps = 0;
@@ -46,9 +46,10 @@ export class VersusSpeed extends MissionBase {
   mkButtons() {
     const racing = this.phase === 'race';
     return this.coreButtons([
-      { act: 'drive', label: '달려!', emoji: '🏎️', tone: racing ? 'green' : 'gray', big: true, disabled: !racing },
+      { act: 'drive', label: this.v81 ? '달려!' : '달려!', emoji: '🏎️', tone: racing ? 'green' : 'gray', big: true, disabled: !racing },
     ]);
   }
+  getHintAct() { return (this.phase === 'race' && !this.done) ? 'drive' : null; }
   carPos() { return { x: this.dispCar, y: 560 }; }
   update(dt) {
     if (this.phase === 'countdown') {
@@ -58,9 +59,9 @@ export class VersusSpeed extends MissionBase {
       if (this.countT <= 0) {
         this.phase = 'race';
         this.popup('출발! 🏁', 640, 260, '#2f7a3a', 54);
-        this.hub.say('출발! [달려!]를 눌러요!', { sfx: 'ding' });
+        this.hub.say(this.v81 ? '출발!' : '출발! [달려!]를 눌러요!', { sfx: 'ding' });
         this.setButtons(this.mkButtons());
-      } else if (after !== before) {
+      } else if (after !== before && !this.v81) {
         this.hub.say(`${after}!`, { sfx: 'tap', ms: 900 });
       }
     } else if (this.phase === 'race') {
@@ -78,7 +79,7 @@ export class VersusSpeed extends MissionBase {
   }
   onSpecial(act) {
     if (act === 'special_boost') {
-      if (this.phase !== 'race') { this.hub.say('출발 신호를 기다려요!', { sfx: 'oops' }); return true; }
+      if (this.phase !== 'race') { this.hub.say('잠깐!', { sfx: 'oops' }); return true; }
       this.boost();
       return true;
     }
@@ -86,10 +87,10 @@ export class VersusSpeed extends MissionBase {
   }
   boost() {
     if (this.phase !== 'race') return;
-    this.moveCar(86);
+    this.moveCar(this.v81 ? 150 : 86);
     for (let i = 0; i < 10; i++) this.spawn({ type: 'spark', x: this.dispCar - 60, y: 560 + (Math.random() - 0.5) * 40, vx: -160 - Math.random() * 100, vy: (Math.random() - 0.5) * 40, life: 0.4, size: 8 + Math.random() * 6, color: '#8fe0ff' });
     this.popup('💨 부우웅!', this.dispCar, 430, '#2e8fd6');
-    this.hub.say('부우웅! 더 빨리 달려요!', { sfx: 'vroom' });
+    this.hub.say('부우웅!', { sfx: 'vroom' });
   }
   moveCar(dx) {
     if (this.phase !== 'race') return;
@@ -98,6 +99,7 @@ export class VersusSpeed extends MissionBase {
     // 티라노도 신나게 함께 달려요 (약간씩 앞서거나 뒤처짐)
     this.dinoX = Math.min(this.finishX, this.dinoX + dx * 0.82 + Math.sin(this.taps * 1.7) * 10);
     this.dustPuff(this.dispCar - 40, 646, 4, '#d9c08a');
+    if (this.v81) this.sparkBurst(this.dispCar + 50, 640, 3, '#ffffff', 90);
     if (this.dinoX >= this.finishX && !this.winner) this.winner = 'dino';
     if (this.carX >= this.finishX) {
       if (!this.winner) this.winner = 'player';
@@ -111,16 +113,18 @@ export class VersusSpeed extends MissionBase {
     this.heartBurst(640, 380, 16);
     this.confettiBurst(640, 220, 90);
     this.setButtons(this.coreButtons([{ act: 'drive', label: '달려!', emoji: '🏎️', tone: 'gray', big: true, disabled: true }]));
-    const msg = this.winner === 'player' ? '1등! 티라노보다 빨라! 정말 멋져!' : '함께 결승선 통과! 신나게 달렸어! 모두 축하해!';
+    const msg = this.winner === 'player'
+      ? (this.v81 ? '1등! 최고야! 🏆' : '1등! 티라노보다 빨라! 정말 멋져!')
+      : (this.v81 ? '같이 결승! 신나! 🎉' : '함께 결승선 통과! 신나게 달렸어! 모두 축하해!');
     this.complete(msg, { dedupe: true });
   }
   onAction(act) {
     if (this.done) return;
     if (act === 'drive') {
-      if (this.phase === 'countdown') { this.hub.say('출발 신호를 기다려요! 3… 2… 1!', { sfx: 'oops' }); return; }
+      if (this.phase === 'countdown') { this.hub.say(this.v81 ? '잠깐!' : '출발 신호를 기다려요! 3… 2… 1!', { sfx: 'oops' }); return; }
       if (this.phase !== 'race') return;
-      this.moveCar(64);
-      this.hub.say(this.taps % 4 === 0 ? '가즈아! 부우웅! 🏎️' : '달려 달려! 🏁', { sfx: 'vroom' });
+      this.moveCar(this.v81 ? 150 : 64); // v8.1: 6번 탭이면 함께 결승 (한 번에 씩씩하게)
+      if (!this.done) this.hub.say(this.v81 ? (this.taps % 2 ? '달려!' : '고!') : (this.taps % 4 === 0 ? '가즈아! 부우웅! 🏎️' : '달려 달려! 🏁'), { sfx: 'vroom' });
     }
   }
   getProgress() { return clamp((this.carX - this.startX) / (this.finishX - this.startX), 0, 1); }
@@ -149,30 +153,47 @@ export class VersusSpeed extends MissionBase {
     }
     ctx.restore();
     drawFlag(ctx, 70, 476, '#ff6b6b', this.t); drawFlag(ctx, 1210, 476, '#ffd23c', this.t);
-    this.text(ctx, '🏁 출발', 180, 744, 22, '#5a3a14');
-    this.text(ctx, '🏁 결승', this.finishX, 744, 22, '#5a3a14');
+    this.text(ctx, this.v81 ? '출발' : '🏁 출발', 180, 744, 22, '#5a3a14');
+    this.text(ctx, this.v81 ? '결승' : '🏁 결승', this.finishX, 744, 22, '#5a3a14');
+    if (this.v81) {
+      this.goalRing(ctx, this.finishX, 580, 46, 164, '255,224,90');
+      this.goalTag(ctx, '🏁', this.finishX, 420);
+    }
     // 티라노 (윗 레인)
     const dX = this.dispDino;
     const dBounce = Math.abs(Math.sin(this.t * 12)) * 8;
     this.groundShadow(ctx, dX, 548, 70, 16, 0.24);
     this.drawImgBottom(ctx, 'isl_dino_trex', dX, 544 - dBounce, 156, { rot: this.dinoWobble, flip: false });
-    if (this.dinoX >= this.finishX) this.bubble(ctx, dX - 10, 360, this.winner === 'dino' ? '내가 먼저 왔어! 같이 축하해! 🎉' : '와, 너도 왔구나! 최고! 🎉', { size: 22, border: '#ffd280' });
-    // 자동차 (아래 레인)
+    if (this.dinoX >= this.finishX) this.bubble(ctx, dX - 10, 360, this.v81 ? '같이 축하! 🎉' : (this.winner === 'dino' ? '내가 먼저 왔어! 같이 축하해! 🎉' : '와, 너도 왔구나! 최고! 🎉'), { size: 22, border: '#ffd280' });
+    // 자동차 (아래 레인 — 오른쪽을 향해 달려요: car_f34 원본이 오른쪽 앞머리)
     this.drawVehicleAt(ctx, this.dispCar, 712, this.vehicle.h);
+    if (this.v81 && !this.done) {
+      // 달리는 방향 큐 >>> (차 앞머리 오른쪽)
+      const alpha = this.phase === 'countdown' ? 1 : 0.75;
+      this.chevrons(ctx, this.dispCar + 118, 626, 34, alpha);
+    }
     if (this.phase !== 'countdown' && !this.done) {
       if (Math.random() < 0.4) this.spawn({ type: 'spark', x: this.dispCar - 56, y: 690, vx: -140, vy: -20, life: 0.3, size: 6, color: '#ffffff' });
     }
     if (this.phase === 'countdown') {
       const n = Math.ceil(this.countT);
       const frac = this.countT - Math.floor(this.countT);
-      ctx.save();
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = 'rgba(20,30,40,.35)'; ctx.beginPath(); ctx.arc(640, 360, 140, 0, TAU); ctx.fill();
-      ctx.restore();
-      this.text(ctx, n > 0 ? String(n) : 'GO!', 640, 360, 170 + (1 - frac) * 20, '#ffffff', { stroke: '#ff8a2e', strokeW: 18 });
-      this.text(ctx, '3… 2… 1… 출발 준비!', 640, 590, 34, '#fff', { stroke: '#5a3a1e', strokeW: 8 });
+      if (this.v81) {
+        const k = Math.max(0, Math.min(1, 1 - this.countT / 1.2));
+        ctx.save(); ctx.globalAlpha = 0.9;
+        ctx.fillStyle = 'rgba(20,30,40,.28)'; ctx.beginPath(); ctx.roundRect(420, 290, 440, 150, 60); ctx.fill();
+        ctx.restore();
+        this.text(ctx, '출발!', 640, 364, 96 + k * 16, '#ffffff', { stroke: '#ff8a2e', strokeW: 16 });
+      } else {
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = 'rgba(20,30,40,.35)'; ctx.beginPath(); ctx.arc(640, 360, 140, 0, TAU); ctx.fill();
+        ctx.restore();
+        this.text(ctx, n > 0 ? String(n) : 'GO!', 640, 360, 170 + (1 - frac) * 20, '#ffffff', { stroke: '#ff8a2e', strokeW: 18 });
+        this.text(ctx, '3… 2… 1… 출발 준비!', 640, 590, 34, '#fff', { stroke: '#5a3a1e', strokeW: 8 });
+      }
     }
-    if (this.done) this.bubble(ctx, 640, 210, this.winner === 'player' ? '1등! 정말 빨라! 🏆' : '함께 결승! 와~ 🎉', { size: 30, border: '#9ee3ac' });
+    if (this.done) this.bubble(ctx, 640, 210, this.v81 ? (this.winner === 'player' ? '1등! 최고! 🏆' : '같이 결승! 🎉') : (this.winner === 'player' ? '1등! 정말 빨라! 🏆' : '함께 결승! 와~ 🎉'), { size: 30, border: '#9ee3ac' });
   }
 }
 
@@ -200,12 +221,12 @@ export class VersusPush extends MissionBase {
     if (this.pushAnim > 0) this.pushAnim = Math.max(0, this.pushAnim - dt * 3);
   }
   onSpecial(act) {
-    if (act === 'special_boost') { this.push(); this.popup('💨 부우웅! 힘찬 밀기!', this.dispRock - 200, 360, '#2e8fd6'); return true; }
+    if (act === 'special_boost') { this.push(); this.popup(this.v81 ? '💪 힘!' : '💨 부우웅! 힘찬 밀기!', this.dispRock - 200, 360, '#2e8fd6'); return true; }
     if (act === 'special_dig') { this.push(); return true; }
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
-  getHintAct() { return 'push'; }
+  getHintAct() { return this.done ? null : 'push'; }
   push() {
     if (this.done) return;
     if (this.steps >= this.maxSteps) return;
@@ -214,13 +235,15 @@ export class VersusPush extends MissionBase {
     this.shake = 6;
     const rx = 520 + this.steps * 50;
     this.dustPuff(rx - 60, 648, 10, '#cfae7a');
-    this.popup(['힘차게! 💪', '꿀꺽!', '밀려간다!', '조금 더!', '와~ 굴러간다!'][this.steps % 5], rx - 100, 420, '#b0560a');
-    this.hub.say(this.steps >= this.maxSteps ? '와! 바위가 도착했어요!' : `함께 미는 중! ${this.steps}/${this.maxSteps}`, { sfx: 'thud' });
+    const pv81 = ['힘! 💪', '꿀꺽!', '밀려!', '조금 더!', '와~!'];
+    const pOld = ['힘차게! 💪', '꿀꺽!', '밀려간다!', '조금 더!', '와~ 굴러간다!'];
+    this.popup((this.v81 ? pv81 : pOld)[this.steps % 5], rx - 100, 420, '#b0560a');
+    this.hub.say(this.steps >= this.maxSteps ? (this.v81 ? '도착!' : '와! 바위가 도착했어요!') : `${this.steps}/10`, { sfx: 'thud' });
     if (this.steps >= this.maxSteps) {
       this.sparkBurst(1060, 600, 18, '#ffe066', 160);
       this.heartBurst(900, 420, 18);
       this.confettiBurst(640, 220, 90);
-      this.complete('같이 힘을 모아 바위를 옮겼어요! 정말 대단해!', { dedupe: true });
+      this.complete(this.v81 ? '바위 옮겼다! 대단해!' : '같이 힘을 모아 바위를 옮겼어요! 정말 대단해!', { dedupe: true });
     }
   }
   onAction(act) {
@@ -249,7 +272,8 @@ export class VersusPush extends MissionBase {
     ctx.strokeStyle = '#ffb400'; ctx.lineWidth = 7; ctx.setLineDash([18, 12]);
     ctx.beginPath(); ctx.ellipse(1060, 630, 108, 42, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
     ctx.restore();
-    this.text(ctx, '🎯 도착 지점', 1060, 706, 24, '#8a5a12', { stroke: '#fff', strokeW: 5 });
+    this.text(ctx, this.v81 ? '🎯 도착' : '🎯 도착 지점', 1060, 706, 24, '#8a5a12', { stroke: '#fff', strokeW: 5 });
+    if (this.v81 && !this.done) { this.goalRing(ctx, 1060, 630, 112, 44, '255,224,90'); this.goalTag(ctx, '도착', 1060, 560); }
     drawFlag(ctx, 1160, 610, '#ff6b6b', this.t);
 
     const rx = this.dispRock;
@@ -282,7 +306,7 @@ export class VersusPush extends MissionBase {
     // 힘 게이지
     this.drawProgressBar(ctx, 340, 384, 600, 34, this.steps / this.maxSteps, '#ff9a2e');
     this.text(ctx, `💪 ${this.steps} / ${this.maxSteps}`, 640, 360, 26, '#7a4a1a', { stroke: '#fff', strokeW: 6 });
-    if (this.done) this.bubble(ctx, 640, 300, '같이 힘을 모아 옮겼어요! 최고! 🎉', { size: 30, border: '#9ee3ac' });
+    if (this.done) this.bubble(ctx, 640, 300, this.v81 ? '옮겼다! 최고! 🎉' : '같이 힘을 모아 옮겼어요! 최고! 🎉', { size: 30, border: '#9ee3ac' });
   }
 }
 
@@ -300,7 +324,7 @@ export class VersusHeight extends MissionBase {
   }
   reset() { this.initState(); }
   mkButtons() {
-    return this.coreButtons([{ act: 'special_wire', label: '크레인 올리기', emoji: '🏗️', tone: 'yellow', big: true }]);
+    return this.coreButtons([{ act: 'special_wire', label: this.v81 ? '올리기' : '크레인 올리기', emoji: '🏗️', tone: 'yellow', big: true }]);
   }
   carPos() { return { x: 330, y: 600 }; }
   update(dt) {
@@ -313,20 +337,20 @@ export class VersusHeight extends MissionBase {
     return false;
   }
   say(text) { this.hub.say(text, { sfx: 'tap' }); }
-  getHintAct() { return 'special_wire'; }
+  getHintAct() { return this.done ? null : 'special_wire'; }
   lift() {
     if (this.done) return;
     if (this.height >= this.maxHeight) return;
     this.height = Math.min(this.maxHeight, this.height + 2); // v6 3~4세: 크레인 올리기 한 번에 두 칸씩 (5번이면 완료)
     this.liftAnim = 1;
-    this.popup(['쭤~욱!', '쑤~욱!', '더 높이!', '와~ 높다!'][this.height % 4], 360, 640 - this.height * 48, '#b07a10');
+    this.popup((this.v81 ? ['쭤~욱!', '쑤~욱!', '더 높이!', '와~ 높다!'] : ['쭤~욱!', '쑤~욱!', '더 높이!', '와~ 높다!'])[this.height % 4], 360, 640 - this.height * 48, '#b07a10');
     this.sparkBurst(360, 620 - this.height * 48, 6, '#ffe066', 90);
     const brachioH = this.brachioH();
-    this.hub.say(this.height >= this.maxHeight ? '높이 대결! 둘 다 정말 높아! 와~' : `올라간다! 크레인 ${this.height}m · 브라키오 ${brachioH.toFixed(1)}m`, { sfx: 'whoosh' });
+    this.hub.say(this.height >= this.maxHeight ? (this.v81 ? '둘 다 높다!' : '높이 대결! 둘 다 정말 높아! 와~') : `${this.height}m!`, { sfx: 'whoosh' });
     if (this.height >= this.maxHeight) {
       this.heartBurst(700, 320, 18);
       this.confettiBurst(640, 200, 90);
-      this.complete(`높이 대결! 크레인 ${this.height}m · 브라키오 ${brachioH.toFixed(1)}m — 둘 다 최고!`, { dedupe: true });
+      this.complete(this.v81 ? `높이 성공! ${this.height}m!` : `높이 대결! 크레인 ${this.height}m · 브라키오 ${brachioH.toFixed(1)}m — 둘 다 최고!`, { dedupe: true });
     }
   }
   brachioH() { return clamp(this.dispHeight * 0.94 + Math.sin(this.t * 2.4) * 0.12 + (this.dispHeight > 0 ? 0.3 : 0), 0, 10); }
@@ -376,6 +400,7 @@ export class VersusHeight extends MissionBase {
     this.drawStar(ctx, boomTopX - 44, boomTopY + 46, 15, '#ffe066', '#e09a00');
     this.drawStar(ctx, boomTopX + 44, boomTopY + 46, 15, '#ffe066', '#e09a00');
     ctx.restore();
+    if (this.v81 && !this.done) { this.goalRing(ctx, boomTopX, boomTopY - 10, 76, 34, '255,224,90'); this.goalTag(ctx, '⬆', boomTopX + 110, boomTopY - 20); }
     // 브라키오 (오른쪽) — 목을 쭤~욱
     const bX = 820;
     const bH = 236 + this.brachioH() * 16.5;
@@ -390,9 +415,9 @@ export class VersusHeight extends MissionBase {
       this.text(ctx, '💪', bX - 100, 664 - bH * 0.55, 30, '#7abf48');
     }
     // 높이 비교 표시
-    this.rr(ctx, 440, 96, 400, 54, 27, 'rgba(255,255,255,.94)', '#ffd76a', 4);
-    this.text(ctx, `🏗️ ${this.dispHeight.toFixed(1)}m  vs  🦕 ${this.brachioH().toFixed(1)}m`, 640, 124, 26, '#5a3a14');
-    if (this.done) this.bubble(ctx, 640, 300, '둘 다 정말 높아! 정말 멋져! 🎉', { size: 30, border: '#9ee3ac' });
+    this.rr(ctx, 440, this.v81 ? 150 : 96, 400, 54, 27, 'rgba(255,255,255,.94)', '#ffd76a', 4);
+    this.text(ctx, `🏗️ ${this.dispHeight.toFixed(1)}m  vs  🦕 ${this.brachioH().toFixed(1)}m`, 640, this.v81 ? 178 : 124, 26, '#5a3a14');
+    if (this.done) this.bubble(ctx, 640, 300, this.v81 ? '둘 다 최고! 🎉' : '둘 다 정말 높아! 정말 멋져! 🎉', { size: 30, border: '#9ee3ac' });
   }
 }
 
@@ -418,9 +443,10 @@ export class VersusFlight extends MissionBase {
     return this.coreButtons([
       { act: 'up', label: '위', emoji: '🔼', tone: 'blue', big: true },
       { act: 'down', label: '아래', emoji: '🔽', tone: 'blue', big: true },
-      { act: 'drive', label: '달려!', emoji: '🪽', tone: 'green', big: true },
+      { act: 'drive', label: this.v81 ? '날기' : '달려!', emoji: '🪽', tone: 'green', big: true },
     ]);
   }
+  getHintAct() { return this.done ? null : 'drive'; }
   carPos() { return { x: this.dispX, y: this.dispY }; }
   collectedCount() { return this.collected.filter(Boolean).length; }
   update(dt) {
@@ -430,34 +456,54 @@ export class VersusFlight extends MissionBase {
     if (this.gateFlash > 0) this.gateFlash = Math.max(0, this.gateFlash - dt * 1.5);
   }
   onSpecial(act) {
-    if (act === 'special_boost') { this.advance(112); this.popup('💨 부우웅! 쌩쌩!', this.dispX, this.dispY - 80, '#2e8fd6'); return true; }
+    if (act === 'special_boost') { this.advance(this.v81 ? 130 : 112); this.popup(this.v81 ? '💨 쌩!' : '💨 부우웅! 쌩쌩!', this.dispX, this.dispY - 80, '#2e8fd6'); return true; }
     return false;
   }
   advance(dx) {
     if (this.done) return;
     this.flyX += dx;
     this.moveAnim = 1;
+    if (this.v81) this.magnetStars();
     this.collectStars();
     if (this.flyX >= this.finishX) this.reachGate();
   }
-  collectStars() {
+  // v8.1 자동 보정: 앞쪽 가까운 별 높이로 살짝 끌어당김 — 아이가 위/아래를 안 눌러도 별을 지나가면 모여요
+  magnetStars() {
+    let tgt = null, td = Infinity;
     for (let i = 0; i < C4_STARS.length; i++) {
       if (this.collected[i]) continue;
       const s = C4_STARS[i];
-      if (Math.abs(this.flyX - s.x) <= 64 && Math.abs(this.flyY - s.y) <= 88) {
+      const dx = s.x - this.flyX;
+      if (dx < -120 || dx > 160) continue;
+      if (Math.abs(dx) < td) { td = Math.abs(dx); tgt = s; }
+    }
+    if (tgt) this.flyY += clamp(tgt.y - this.flyY, -72, 72);
+  }
+  collectStars() {
+    const tx = this.v81 ? 96 : 64, ty = this.v81 ? 150 : 88;
+    for (let i = 0; i < C4_STARS.length; i++) {
+      if (this.collected[i]) continue;
+      const s = C4_STARS[i];
+      if (Math.abs(this.flyX - s.x) <= tx && Math.abs(this.flyY - s.y) <= ty) {
         this.collected[i] = true;
         this.sparkBurst(s.x, s.y, 16, '#ffe066', 150);
         this.popup(`⭐ ${this.collectedCount()}/5`, s.x, s.y - 50, '#b06a00');
-        this.hub.say(`별 ${this.collectedCount()}개 통과! ${this.collectedCount() >= 5 ? '별을 모두 모았어요! 결승선으로!' : '다음 별도 통과해요!'}`, { sfx: 'sparkle' });
+        this.hub.say(this.v81 ? `⭐ ${this.collectedCount()}!` : `별 ${this.collectedCount()}개 통과! ${this.collectedCount() >= 5 ? '별을 모두 모았어요! 결승선으로!' : '다음 별도 통과해요!'}`, { sfx: 'sparkle' });
       }
     }
   }
   reachGate() {
-    if (this.collectedCount() >= 5) {
+    if (this.collectedCount() >= 5 || this.v81) {
+      if (this.v81) {
+        // v8.1: 혹시 남은 별이 있으면 결승선에서 반짝이며 모두 모여요 (다시 출발·벌점 없음)
+        for (let i = 0; i < C4_STARS.length; i++) {
+          if (!this.collected[i]) { this.collected[i] = true; this.sparkBurst(C4_STARS[i].x, C4_STARS[i].y, 12, '#ffe066', 150); }
+        }
+      }
       this.flyX = this.finishX;
       this.confettiBurst(640, 220, 90);
       this.heartBurst(640, 360, 16);
-      this.complete('별 5개를 모두 모았어! 결승선 통과! 정말 멋져!', { dedupe: true });
+      this.complete(this.v81 ? '별 다 모았다! 결승!' : '별 5개를 모두 모았어! 결승선 통과! 정말 멋져!', { dedupe: true });
     } else {
       // 아직 별이 남았으면 한 바퀴 더! (이미 모은 별은 그대로)
       this.lap++;
@@ -469,11 +515,11 @@ export class VersusFlight extends MissionBase {
   }
   onAction(act) {
     if (this.done) return;
-    if (act === 'up') { this.flyY = clamp(this.flyY - 48, 170, 620); this.hub.say('위로 쌩!', { sfx: 'whoosh', ms: 1000 }); }
-    else if (act === 'down') { this.flyY = clamp(this.flyY + 48, 170, 620); this.hub.say('아래로 쌩!', { sfx: 'whoosh', ms: 1000 }); }
+    if (act === 'up') { this.flyY = clamp(this.flyY - (this.v81 ? 70 : 48), 170, 620); this.hub.say(this.v81 ? '위!' : '위로 쌩!', { sfx: 'whoosh', ms: 1000 }); }
+    else if (act === 'down') { this.flyY = clamp(this.flyY + (this.v81 ? 70 : 48), 170, 620); this.hub.say(this.v81 ? '아래!' : '아래로 쌩!', { sfx: 'whoosh', ms: 1000 }); }
     else if (act === 'drive') {
-      this.advance(70);
-      if (!this.done) this.hub.say('쌩쌩! 날아간다!', { sfx: 'whoosh', ms: 1000 });
+      this.advance(this.v81 ? 130 : 70);
+      if (!this.done) this.hub.say(this.v81 ? '쌩!' : '쌩쌩! 날아간다!', { sfx: 'whoosh', ms: 1000 });
     }
   }
   getProgress() {
@@ -504,6 +550,7 @@ export class VersusFlight extends MissionBase {
       const s = C4_STARS[i];
       if (this.collected[i]) continue;
       const pulse = 1 + Math.sin(this.t * 5 + i) * 0.08;
+      if (this.v81) this.goalRing(ctx, s.x, s.y, 64, 64, '255,224,90');
       const g = ctx.createRadialGradient(s.x, s.y, 4, s.x, s.y, 58);
       g.addColorStop(0, 'rgba(255,236,120,.85)'); g.addColorStop(1, 'rgba(255,236,120,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(s.x, s.y, 58, 0, TAU); ctx.fill();
@@ -548,10 +595,16 @@ export class VersusFlight extends MissionBase {
       for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(cx - 120 - i * 26, cy - 20 + i * 20); ctx.lineTo(cx - 60 - i * 26, cy - 20 + i * 20); ctx.stroke(); }
       ctx.restore();
     }
-    // 진행 HUD (별 개수)
-    this.rr(ctx, 520, 92, 240, 56, 28, 'rgba(255,255,255,.94)', '#ffd76a', 4);
-    this.text(ctx, `⭐ ${this.collectedCount()} / 5`, 640, 121, 28, '#b56a00');
+    // 진행 HUD (별 개수) — v8.1: 상단 진행 막대와 겹치지 않게 아래로
+    const hy = this.v81 ? 150 : 92;
+    this.rr(ctx, 520, hy, 240, 56, 28, 'rgba(255,255,255,.94)', '#ffd76a', 4);
+    this.text(ctx, `⭐ ${this.collectedCount()} / 5`, 640, hy + 29, 28, '#b56a00');
+    if (this.v81 && !this.done) {
+      let ns = -1, nd = Infinity;
+      for (let i = 0; i < C4_STARS.length; i++) { if (!this.collected[i]) { const dd = Math.abs(C4_STARS[i].x - this.flyX); if (dd < nd) { nd = dd; ns = i; } } }
+      if (ns >= 0) this.goalTag(ctx, '⭐', C4_STARS[ns].x, C4_STARS[ns].y - 54);
+    }
     if (this.lap > 0 && !this.done) this.bubble(ctx, 640, 250, `한 바퀴 더! 남은 별 ${5 - this.collectedCount()}개`, { size: 26, border: '#9fd0f0' });
-    if (this.done) this.bubble(ctx, 640, 260, '별 5개 모두 통과! 결승선 완주! 🎉', { size: 30, border: '#9ee3ac' });
+    if (this.done) this.bubble(ctx, 640, 260, this.v81 ? '별 다 모았다! 🎉' : '별 5개 모두 통과! 결승선 완주! 🎉', { size: 30, border: '#9ee3ac' });
   }
 }
